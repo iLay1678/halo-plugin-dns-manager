@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.halo.run"><img src="https://img.shields.io/badge/Halo-2.26.0%2B-blue?style=flat-square" alt="Halo 2.26.0+"></a>
+  <a href="https://www.halo.run"><img src="https://img.shields.io/badge/Halo-2.28.0%2B-blue?style=flat-square" alt="Halo 2.28.0+"></a>
   <a href="https://github.com/iLay1678/halo-plugin-dns-manager"><img src="https://img.shields.io/badge/Java-21-blue?style=flat-square" alt="Java 21"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-green?style=flat-square" alt="GPL-3.0"></a>
 </p>
@@ -53,7 +53,7 @@ DNS 管理插件让超级管理员在 Halo 控制台集中管理多个 DNS 服�
 
 | 要求 | 说明 |
 | --- | --- |
-| Halo | 2.26.0 及以上；1.1.0 JAR 已在 2.26.1、2.28.0 实例验证 |
+| Halo | 2.28.0 及以上 |
 | 管理权限 | 超级管理员 |
 | 网络 | Halo 服务端可访问所选 DNS 服务商的 HTTPS API |
 | 浏览器 | 支持 Halo 控制台的现代浏览器 |
@@ -139,9 +139,9 @@ macOS / Linux 安装 JDK 21 并确保 `JAVA_HOME` 指向该 JDK 后执行：
 ./gradlew clean build
 ```
 
-当前版本 **1.1.0**，产物为 `build/libs/halo-plugin-dns-manager-1.1.0.jar`，包含后端、插件清单与控制台 ESM 资源。Gradle build 执行 Java 测试、UI 回归测试、类型检查和构建。
+当前版本 **1.0.0**，产物为 `build/libs/halo-plugin-dns-manager-1.0.0.jar`，包含后端、插件清单与控制台 ESM 资源。Gradle build 执行 Java 测试、UI 回归测试、类型检查和构建。
 
-1.1.0 的本地 JAR 已在两个 Halo 版本完成隔离实例安装及功能验收，详见 [验证记录](docs/verification.md)。发布时请针对实际分发 JAR 重新核对文件大小、SHA-256 及运行结果，不能把本地 JAR 验收当作不同 CI 制品的实机验证。
+1.0.0 对齐 Halo 2.28.0 后端及控制台依赖，使用 ESM 与宿主 design tokens，样式放入独立插件层。详见 [验证记录](docs/verification.md)。发布时请针对实际分发 JAR 重新核对文件大小、SHA-256 及运行结果，不能把本地 JAR 验收当作不同 CI 制品的实机验证。
 
 ### 工程结构
 
@@ -193,7 +193,7 @@ halo-plugin-dns-manager/
 
 ### 为什么看不到“DNS 管理”菜单？
 
-确认 Halo 版本至少为 2.26.0、插件已启用，并使用超级管理员登录。安装或升级后刷新控制台。
+确认 Halo 版本至少为 2.28.0、插件已启用，并使用超级管理员登录。安装或升级后刷新控制台。
 
 ### 添加账户后没有域名或读取失败？
 

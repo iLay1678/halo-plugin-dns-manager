@@ -5,7 +5,7 @@ plugins {
 group = 'top.ilay'
 repositories { mavenCentral() }
 dependencies {
-    implementation platform('run.halo.tools.platform:plugin:2.26.0')
+    implementation platform('run.halo.tools.platform:plugin:2.28.0')
     compileOnly 'run.halo.app:api'
     testImplementation 'run.halo.app:api'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
@@ -18,7 +18,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.
 tasks.named('generatePluginComponentsIdx') {
     notCompatibleWithConfigurationCache('Uses Task.project')
 }
-halo { version = '2.26.1' }
+halo { version = '2.28.0'; imageName = 'halohub/halo' }
 tasks.register('processUiResources', Sync) {
     from project(':ui').layout.buildDirectory.dir('dist')
     into layout.buildDirectory.dir('resources/main/ui')

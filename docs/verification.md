@@ -1,58 +1,30 @@
-# 验收记录
+# Halo 2.28.0 验证记录
 
-## 1.1.0 验收
+## 构建和兼容性
 
-2026-12-26，JDK 21、Gradle 9.4.0，运行 `clean build` 成功。实际本地安装制品：
+- 最低版本、Halo BOM、开发镜像及前端 Halo 包统一为 2.28.0。保留 JDK 21、Gradle 9.4.0、pnpm 10.33.0。
+- Java 回归 29 项（四家 provider、签名、分页、CRUD、过期版本和权限保护）；前端回归 6 项。Gradle build 同时执行 TypeScript 检查和 ESM 构建。
+- 新增构建产物审计：检查 `ui-plugin.json`、禁止残留 `require()`、要求 CSS 位于 `halo-plugins.halo-plugin-dns-manager` 层且不定义宿主主题变量或全局规则。
+- 使用 Halo 内置 VPageShell、VPageHeader、VButton、VTag 和受控 VModal；自有原生表单保持浏览器校验和键盘选择，外层边框与颜色跟随宿主 design tokens。无需导入宿主 CSS。
+- DNS 后端业务逻辑、插件 ID、账户存储键和接口保持不变。
 
-- `halo-plugin-dns-manager-1.1.0.jar`，85,306 字节。
-- SHA-256: `979ca11c98d178ad6eaeb205cc01098a15d906dd9e12c18311ecde37ba82abbf`。
-- 同一文件分别上传至官方 Halo 2.26.1 和 2.28.0 两套独立 H2 测试实例。实际安装文件 SHA-256 与上述一致，插件均为 STARTED。
+## 本地构建制品
 
-### 自动化测试
+- JAR：`halo-plugin-dns-manager-1.0.0.jar`，85,252 字节。
+- SHA-256：`6aa1b6a3d46b83e372de79792acb7ace3c38912561b305e8e02236cb86552c44`。
+- 生产发布的 CI JAR 另行核对 SHA-256 并安装验证，不以上述本地包替代发布制品的验证。
 
-- Java 29 项：原有 Cloudflare / 华为云回归、新的固定站点和 HTTPS 主机白名单、Aliyun ACS3 官方签名向量、Tencent TC3 签名向量、分页读取、CRUD 请求与返回规范、过期版本及跨域记录拦截、系统/高级/停用记录保护、错误脱敏和超级管理员控制台路由。无失败。
-- Node 6 项：默认与历史站点、切换服务商字段、记录类型、备注能力和元数据扩展。类型检查、ESM 打包均成功。测试由 UI build 自动执行。
-- 实际 Halo 接口：四家 provider 元数据（含华为云两站点、阿里云备注能力）和 Halo Secret 四家账户添加、列表、移除；响应不包含测试密钥。未调用任何真实云账户。
+## 实际安装及浏览器
 
-### Chromium 实际控制台
+2026-12-26，官方 Halo 2.28.0 独立 H2 测试实例：上传上述本地 JAR、启用达 STARTED，实际安装文件与构建文件逐字节相同。
 
-- 两个 Halo 版本均验证四家选择项和六种普通记录类型的可见文字、键盘选择及 native form 校验。
-- 添加账户/记录弹窗桌面宽 460/520px，输入控件占满可用宽度，无 FormKit 分隔行，底部取消/提交按钮文字居中。
-- 华为云旧区域需显式重新选择站点；切换服务商清空临时填写的密钥；Aliyun 备注只读且编辑请求保留原备注；腾讯云备注可编辑；Cloudflare 代理使用自动 TTL。
-- 390px 手机宽度下弹窗宽 366px、字段 334px、按钮 40px；390×500 短屏表单可滚动且页脚提交仍可使用。
-- Halo 2.28.0 额外通过真实主题设置切换深色，桌面与手机弹窗文字、控件及下拉可见。
-- 两次浏览器验收均无页面 JS 异常或相关 HTTP 错误。所有浏览器云端解析请求均由模拟 fixture 响应，没有真实 DNS 写入。
+- 真实 Halo API：四家服务商能力、四家模拟凭据的 Secret 添加/列表/移除，响应不回显密钥。
+- Chromium：1440px 桌面与 390px 手机宽度，宿主菜单切换浅色/深色，账户和解析记录弹窗、下拉键盘选择、Escape 关闭、原生表单校验均通过；边框、颜色、按钮尺寸跟随主题变量。
+- 华为云固定站点与多值记录、旧区域显式选择、切换服务商清空输入密钥、Cloudflare 自动 TTL、阿里云只读备注、腾讯云备注编辑入口。
+- 390×500 短屏表单滚动且提交按钮可见；无横向页面溢出、页面异常或相关 HTTP 错误。
 
-![华为云账户配置](account-editor-preview.png)
+![账户编辑](account-editor-preview.png)
+![深色解析编辑](record-editor-dark-preview.png)
+![手机解析编辑](record-editor-mobile-preview.png)
 
-![深色模式](record-editor-dark-preview.png)
-
-![手机短屏滚动](record-editor-mobile-preview.png)
-
-此 SHA-256 对应上述本地验收制品；未来 GitHub Actions 重新构建的分发包应单独核对 SHA-256 与运行状态。尚未使用实际云服务商账户验证，建议先在测试域名使用最小权限密钥。
-
-## 1.0.0 首次验收记录
-
-2026-12-26，独立 Halo 2.26.1 社区版（H2 测试数据库、JDK 21），测试制品（首次交付的本地 JAR，仓库初始化和 manifest 链接更新前）：
-
-- `halo-plugin-dns-manager-1.0.0.jar`
-- SHA-256: `264f9e9349e05e41b1083d906f6d4607a11c4f69bce82087080efed4189f3506`
-- 59,818 字节。上传到隔离 Halo 的文件和构建输出的 SHA-256 相同。
-
-验证结果：
-
-- [x] Java 编译、9 项 JUnit 回归测试：Cloudflare / 华为云模拟请求、分页、记录变化检测、系统记录保护、输入校验、华为云官方示例 canonical-request SHA-256、账户响应不泄漏秘密、权限校验。
-- [x] Vue TypeScript 检查及 ESM 构建，Halo 2.26.0 共享组件版本相符。
-- [x] JAR 包含插件清单、组件索引、ESM 入口与分块。
-- [x] 隔离 Halo 2.26.1 中上传实际 JAR；启用，启动状态 STARTED。
-- [x] 超级管理员读取提供商列表、添加/读取/修改/移除模拟凭据（真实 Halo Secret 持久化）；未登录请求被拒绝。
-- [x] Chromium 实际打开 Halo Console DNS 管理页面，菜单、域名列表、记录表、添加/编辑表单和删除确认通过；对域名及记录 API 的浏览器测试使用模拟返回，不访问云服务。
-- [x] 页面无运行时 JavaScript 错误。
-
-仓库初始化后新增 CI/CD、Windows 构建入口和 manifest 仓库链接。下述摘要对应首次交付的确切 JAR；GitHub Actions 重新构建的 JAR 需重新核对大小、SHA-256 与安装结果。
-
-所有 DNS 提供商写操作为模拟，不调用真实 Cloudflare 或华为云账户；没有真实解析变更。尚未在实际云账户、Halo 2.26.0 或其他 Halo 版本上验证。请先使用授权到测试域名的最小权限 API 凭据试用。
-
-控制台截图均为隔离测试环境和虚构域名/记录。
-
-当前 README 截图已更新为 1.1.0 实际验收截图。
+测试凭据及域名为合成数据，云端记录读写使用模拟接口，不使用真实云服务商账户，也未修改生产 DNS。未进行用户生产实例覆盖升级。

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { VButton, VCard, VEmpty, VLoading, VModal, VPageHeader, Dialog, Toast } from '@halo-dev/components'
+import { VButton, VCard, VEmpty, VLoading, VModal, VPageHeader, VPageShell, VTag, Dialog, Toast } from '@halo-dev/components'
 import { api, message, type Account, type AccountInput, type DnsRecord, type Provider, type RecordInput, type Zone } from './api'
 import { defaultRecordType, initialRegion, providerAbbreviation, recordComment, siteOptions, supportsComment } from './form-model'
 
@@ -182,9 +182,12 @@ function removeRecord(r:DnsRecord){
 </script>
 
 <template>
+  <VPageShell>
+  <template #header>
   <VPageHeader title="DNS 管理">
-    <template #actions><VButton type="primary" :disabled="busy || loading" @click="openAccount()">添加 DNS 账户</VButton></template>
+    <template #actions><VButton color="primary" variant="solid" :disabled="busy || loading" @click="openAccount()">添加 DNS 账户</VButton></template>
   </VPageHeader>
+  </template>
   <div class="dns-wrap">
     <div class="dns-intro">
       <div><p class="dns-kicker">DOMAIN NAME SYSTEM</p><h1>统一管理域名解析</h1><p>在同一个控制台管理不同服务商的公网域名与解析记录。</p></div>
@@ -204,7 +207,7 @@ function removeRecord(r:DnsRecord){
         </div>
         <div v-if="currentAccount" class="dns-zones">
           <div class="dns-panel-title"><h2>托管域名</h2><button class="dns-link" :disabled="busy||loading" @click="loadZones()">刷新</button></div>
-          <input v-model="zoneFilter" class="dns-input" placeholder="搜索域名" aria-label="搜索域名">
+          <div class="dns-input-frame"><input v-model="zoneFilter" class="dns-input" placeholder="搜索域名" aria-label="搜索域名"></div>
           <div v-if="!filteredZones.length && !loading" class="dns-muted">没有匹配的域名</div>
           <button v-for="z in filteredZones" :key="z.id" class="dns-zone" :class="{selected:zoneId===z.id}" :disabled="busy||loading" @click="selectZone(z.id)">{{z.name}}<small>{{z.status}}</small></button>
         </div>
@@ -214,15 +217,15 @@ function removeRecord(r:DnsRecord){
         <VEmpty v-else-if="!currentZone" title="选择 DNS 域名" message="添加 DNS 账户后，选择左侧托管域名以管理解析记录。"/>
         <template v-else>
           <div class="dns-top"><div><p class="dns-kicker">{{currentProvider?.label}}</p><h2>{{currentZone.name}}</h2><p class="dns-muted">实时读取云端解析记录。变更提交后可能需要等待 DNS 生效。</p></div>
-            <div class="dns-actions"><VButton :disabled="busy" @click="loadRecords()">刷新</VButton><VButton type="primary" :disabled="busy||!!error" @click="openRecord()">添加解析</VButton></div>
+            <div class="dns-actions"><VButton :disabled="busy" @click="loadRecords()">刷新</VButton><VButton color="primary" variant="solid" :disabled="busy||!!error" @click="openRecord()">添加解析</VButton></div>
           </div>
-          <div class="dns-filters"><input v-model="filter" class="dns-input" placeholder="搜索主机记录、值或备注" aria-label="搜索解析"><select v-model="typeFilter" class="dns-input" aria-label="筛选记录类型"><option value="">全部类型</option><option v-for="t in recordTypes" :key="t">{{t}}</option></select><span class="dns-muted">{{matched.length}} 条记录</span></div>
+          <div class="dns-filters"><div class="dns-input-frame"><input v-model="filter" class="dns-input" placeholder="搜索主机记录、值或备注" aria-label="搜索解析"></div><div class="dns-input-frame dns-type-filter"><select v-model="typeFilter" class="dns-input" aria-label="筛选记录类型"><option value="">全部类型</option><option v-for="t in recordTypes" :key="t">{{t}}</option></select></div><span class="dns-muted">{{matched.length}} 条记录</span></div>
           <div class="dns-table-scroll">
           <table class="dns-table">
             <thead><tr><th>类型</th><th>名称</th><th>记录值</th><th>TTL</th><th v-if="currentProvider?.proxy">代理状态</th><th v-else>线路 / 状态</th><th>操作</th></tr></thead>
             <tbody>
               <tr v-for="r in displayed" :key="r.id">
-                <td><span class="dns-type">{{r.type}}</span></td><td class="dns-dnsname">{{r.name}}<small v-if="r.comment">{{r.comment}}</small></td>
+                <td><VTag color="neutral" variant="soft" size="sm">{{r.type}}</VTag></td><td class="dns-dnsname">{{r.name}}<small v-if="r.comment">{{r.comment}}</small></td>
                 <td class="dns-values"><div v-for="(v,i) in r.values" :key="i">{{v}}</div></td><td>{{ ttlLabel(r) }}</td>
                 <td v-if="currentProvider?.proxy"><span v-if="['A','AAAA','CNAME'].includes(r.type)" :class="r.proxied?'dns-orange':'dns-gray'">{{ r.proxied ? '● 已代理' : '○ 仅 DNS' }}</span><span v-else>—</span></td>
                 <td v-else>{{r.line==='default_view'?'默认':r.line}}<small>{{r.status}}</small></td>
@@ -239,32 +242,34 @@ function removeRecord(r:DnsRecord){
     </div>
   </div>
 
-  <VModal v-if="showAccount" :title="accountEdit?'编辑 DNS 账户':'添加 DNS 账户'" :width="accountModalWidth" :body-class="['dns-modal-body']" @close="closeAccount">
+  </VPageShell>
+
+  <VModal v-if="showAccount" :visible="showAccount" :before-close="()=>!busy" @update:visible="value=>{if(!value) closeAccount()}" :title="accountEdit?'编辑 DNS 账户':'添加 DNS 账户'" :width="accountModalWidth" :body-class="['dns-modal-body']">
     <form id="dns-account-form" class="dns-modal-form" @submit.prevent="saveAccount">
       <fieldset :disabled="busy" class="dns-modal-fields">
         <div class="dns-field">
           <label for="dns-account-name">账户名称 <span aria-hidden="true">*</span></label>
-          <input id="dns-account-name" v-model="accountForm.name" class="dns-control" name="accountName" type="text" required maxlength="80" placeholder="例如 我的 DNS 账户" autocomplete="off">
+          <div class="dns-control-frame"><input id="dns-account-name" v-model="accountForm.name" class="dns-control" name="accountName" type="text" required maxlength="80" placeholder="例如 我的 DNS 账户" autocomplete="off"></div>
         </div>
         <div class="dns-field">
           <label for="dns-account-provider">DNS 服务商 <span aria-hidden="true">*</span></label>
-          <select id="dns-account-provider" v-model="accountForm.provider" class="dns-control dns-select" name="provider" :disabled="!!accountEdit" required>
+          <div class="dns-control-frame"><select id="dns-account-provider" v-model="accountForm.provider" class="dns-control dns-select" name="provider" :disabled="!!accountEdit" required>
             <option v-for="provider in providers" :key="provider.id" :value="provider.id">{{ provider.label }}</option>
-          </select>
+          </select></div>
         </div>
         <div v-if="regionOptions.length" class="dns-field">
           <label for="dns-account-region">{{ formProvider?.id==='huaweicloud'?'华为云站点':'服务区域' }} <span aria-hidden="true">*</span></label>
-          <select id="dns-account-region" v-model="accountForm.region" class="dns-control dns-select" name="region" required aria-describedby="dns-region-help">
+          <div class="dns-control-frame"><select id="dns-account-region" v-model="accountForm.region" class="dns-control dns-select" name="region" required aria-describedby="dns-region-help">
             <option value="" disabled>请选择站点</option>
             <option v-for="region in regionOptions" :key="region.value" :value="region.value">{{ region.label }}</option>
-          </select>
+          </select></div>
           <p id="dns-region-help" class="dns-help" :class="{ 'dns-field-warning':regionNeedsConfirmation }">
             {{ regionNeedsConfirmation?'历史区域不再适用，请核对凭据所属站点并明确选择后保存。':'选择凭据所属的站点，系统使用该站点固定的公网 DNS 区域。' }}
           </p>
         </div>
         <div v-if="formProvider?.accessKeyLabel" class="dns-field">
           <label for="dns-account-access">{{ formProvider.accessKeyLabel }} <span v-if="!accountEdit" aria-hidden="true">*</span></label>
-          <div class="dns-password-field">
+          <div class="dns-password-field dns-control-frame">
             <input id="dns-account-access" v-model="accountForm.accessKey" class="dns-control" name="accessKey" :type="revealAccessKey?'text':'password'" :required="!accountEdit" autocomplete="new-password">
             <button type="button" class="dns-reveal" :aria-label="revealAccessKey?'隐藏访问密钥':'显示访问密钥'" :aria-pressed="revealAccessKey" @click="revealAccessKey=!revealAccessKey">{{ revealAccessKey?'隐藏':'显示' }}</button>
           </div>
@@ -272,7 +277,7 @@ function removeRecord(r:DnsRecord){
         </div>
         <div class="dns-field">
           <label for="dns-account-secret">{{formProvider?.secretLabel??'密钥'}} <span v-if="!accountEdit" aria-hidden="true">*</span></label>
-          <div class="dns-password-field">
+          <div class="dns-password-field dns-control-frame">
             <input id="dns-account-secret" v-model="accountForm.secretKey" class="dns-control" name="secretKey" :type="revealSecretKey?'text':'password'" :required="!accountEdit" aria-describedby="dns-secret-help" autocomplete="new-password">
             <button type="button" class="dns-reveal" :aria-label="revealSecretKey?'隐藏密钥':'显示密钥'" :aria-pressed="revealSecretKey" @click="revealSecretKey=!revealSecretKey">{{ revealSecretKey?'隐藏':'显示' }}</button>
           </div>
@@ -284,30 +289,30 @@ function removeRecord(r:DnsRecord){
     </form>
     <template #footer>
       <div class="dns-modal-footer">
-        <button type="button" class="dns-modal-button" :disabled="busy" @click="closeAccount">取消</button>
-        <button form="dns-account-form" type="submit" class="dns-modal-button dns-modal-primary" :disabled="busy" :aria-busy="busy">{{busy?'保存中…':'保存账户'}}</button>
+        <VButton native-type="button" color="neutral" variant="outline" size="lg" :disabled="busy" @click="closeAccount">取消</VButton>
+        <VButton form="dns-account-form" native-type="submit" color="primary" variant="solid" size="lg" class="dns-modal-primary" :disabled="busy" :aria-busy="busy">{{busy?'保存中…':'保存账户'}}</VButton>
       </div>
     </template>
   </VModal>
-  <VModal v-if="showRecord" :title="editing?'编辑解析记录':'添加解析记录'" :width="recordModalWidth" :body-class="['dns-modal-body']" @close="closeRecord">
+  <VModal v-if="showRecord" :visible="showRecord" :before-close="()=>!busy" @update:visible="value=>{if(!value) closeRecord()}" :title="editing?'编辑解析记录':'添加解析记录'" :width="recordModalWidth" :body-class="['dns-modal-body']">
     <form id="dns-record-form" class="dns-modal-form" @submit.prevent="saveRecord">
       <div class="dns-record-context">{{currentAccount?.name}} / {{currentZone?.name}}</div>
       <fieldset :disabled="busy" class="dns-modal-fields">
         <div class="dns-field">
           <label for="dns-record-type">解析类型 <span aria-hidden="true">*</span></label>
-          <select id="dns-record-type" v-model="recordForm.type" class="dns-control dns-select" name="recordType" :disabled="!!editing" required>
+          <div class="dns-control-frame"><select id="dns-record-type" v-model="recordForm.type" class="dns-control dns-select" name="recordType" :disabled="!!editing" required>
             <option v-for="type in currentProvider?.types??[]" :key="type" :value="type">{{type}}</option>
-          </select>
+          </select></div>
         </div>
         <div class="dns-field">
           <label for="dns-record-name">主机记录 <span aria-hidden="true">*</span></label>
-          <input id="dns-record-name" v-model="recordForm.name" class="dns-control" name="host" type="text" aria-describedby="dns-record-host-help" required autocomplete="off">
+          <div class="dns-control-frame"><input id="dns-record-name" v-model="recordForm.name" class="dns-control" name="host" type="text" aria-describedby="dns-record-host-help" required autocomplete="off"></div>
           <p id="dns-record-host-help" class="dns-help">@ 代表根域名，www 代表子域名，也可填写完整域名。</p>
         </div>
         <div class="dns-field">
           <label for="dns-record-values">记录值 <span aria-hidden="true">*</span></label>
-          <textarea v-if="currentProvider?.multipleValues" id="dns-record-values" v-model="recordForm.values" class="dns-control" name="recordValues" rows="3" aria-describedby="dns-record-values-help" required></textarea>
-          <input v-else id="dns-record-values" v-model="recordForm.values" class="dns-control" name="recordValues" type="text" aria-describedby="dns-record-values-help" required autocomplete="off">
+          <div class="dns-control-frame"><textarea v-if="currentProvider?.multipleValues" id="dns-record-values" v-model="recordForm.values" class="dns-control" name="recordValues" rows="3" aria-describedby="dns-record-values-help" required></textarea>
+          <input v-else id="dns-record-values" v-model="recordForm.values" class="dns-control" name="recordValues" type="text" aria-describedby="dns-record-values-help" required autocomplete="off"></div>
           <p id="dns-record-values-help" class="dns-help">{{valueHelp}}{{currentProvider?.multipleValues?'；多个记录值每行一个。':''}}</p>
         </div>
         <label v-if="canProxy" class="dns-checkbox">
@@ -316,17 +321,17 @@ function removeRecord(r:DnsRecord){
         </label>
         <div v-if="!recordForm.proxied" class="dns-field">
           <label for="dns-record-ttl">TTL（秒） <span aria-hidden="true">*</span></label>
-          <input id="dns-record-ttl" v-model.number="recordForm.ttl" class="dns-control" name="ttl" type="number" min="1" max="86400" step="1" aria-describedby="dns-record-ttl-help" required>
+          <div class="dns-control-frame"><input id="dns-record-ttl" v-model.number="recordForm.ttl" class="dns-control" name="ttl" type="number" min="1" max="86400" step="1" aria-describedby="dns-record-ttl-help" required></div>
           <p id="dns-record-ttl-help" class="dns-help">{{currentProvider?.proxy?'1 表示自动，其他 TTL 取决于账户套餐。':'1 至 86400 秒。'}}</p>
         </div>
         <p v-else class="dns-help">开启代理后 TTL 使用自动设置。</p>
         <div v-if="canComment" class="dns-field">
           <label for="dns-record-comment">备注</label>
-          <input id="dns-record-comment" v-model="recordForm.comment" class="dns-control" name="comment" type="text" maxlength="100" autocomplete="off">
+          <div class="dns-control-frame"><input id="dns-record-comment" v-model="recordForm.comment" class="dns-control" name="comment" type="text" maxlength="100" autocomplete="off"></div>
         </div>
         <div v-else-if="editing?.comment" class="dns-field">
           <label for="dns-record-comment-readonly">备注（只读）</label>
-          <input id="dns-record-comment-readonly" :value="editing.comment" class="dns-control" type="text" readonly>
+          <div class="dns-control-frame"><input id="dns-record-comment-readonly" :value="editing.comment" class="dns-control" type="text" readonly></div>
           <p class="dns-help">该服务商暂不支持通过此插件修改备注。</p>
         </div>
       </fieldset>
@@ -336,66 +341,53 @@ function removeRecord(r:DnsRecord){
     </form>
     <template #footer>
       <div class="dns-modal-footer">
-        <button type="button" class="dns-modal-button" :disabled="busy" @click="closeRecord">取消</button>
-        <button form="dns-record-form" type="submit" class="dns-modal-button dns-modal-primary" :disabled="busy" :aria-busy="busy">{{busy?'提交中…':editing?'确认修改':'确认添加'}}</button>
+        <VButton native-type="button" color="neutral" variant="outline" size="lg" :disabled="busy" @click="closeRecord">取消</VButton>
+        <VButton form="dns-record-form" native-type="submit" color="primary" variant="solid" size="lg" class="dns-modal-primary" :disabled="busy" :aria-busy="busy">{{busy?'提交中…':editing?'确认修改':'确认添加'}}</VButton>
       </div>
     </template>
   </VModal>
 </template>
 <style scoped>
-.dns-wrap{padding:16px 20px 24px;display:flex;flex-direction:column;gap:16px}
-.dns-intro{display:flex;justify-content:space-between;align-items:center;gap:24px;background:linear-gradient(120deg,#0f3a69,#1a68b1);color:#fff;border-radius:12px;padding:22px 26px}
+@layer halo-plugins.halo-plugin-dns-manager {
+.dns-wrap{padding:0;display:flex;flex-direction:column;gap:16px}
+.dns-intro{display:flex;justify-content:space-between;align-items:center;gap:24px;background:var(--ui-color-primary-soft);color:var(--ui-color-primary-strong);border-radius:var(--ui-radius-xl);padding:22px 26px}
 .dns-intro h1{font-size:24px;font-weight:650;margin:4px 0 8px}.dns-intro p{margin:0;opacity:.85}.dns-kicker{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
 .dns-counts{display:flex;gap:24px;flex-shrink:0}.dns-counts div{display:flex;flex-direction:column;gap:2px;min-width:76px}.dns-counts strong{font-size:26px}.dns-counts span{font-size:12px;opacity:.8}
 .dns-grid{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px;align-items:start}.dns-side,.dns-main{min-width:0;padding:16px}
 .dns-panel-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.dns-panel-title h2{font-size:15px;font-weight:650}
-.dns-account{border:1px solid #94a3b844;border-radius:8px;padding:8px;margin-bottom:8px}.dns-account.selected,.dns-zone.selected{border-color:#3b82f6;background:#3b82f610}
-.dns-account-name{display:flex;gap:9px;text-align:left;align-items:center;width:100%;background:none;border:0;padding:0}.dns-account-name strong{display:block;overflow-wrap:anywhere}.dns-account-name small,.dns-table small{display:block;font-size:11px;color:#8490a3;overflow-wrap:anywhere}.dns-provider-logo{display:grid;place-items:center;background:#e2e8f0;color:#334155;border-radius:6px;width:32px;height:32px;flex-shrink:0;font-weight:700;font-size:12px}.dns-provider-logo.cloudflare{background:#ffedd5;color:#c2410c}.dns-provider-logo.huaweicloud{background:#fee2e2;color:#b91c1c}
-.dns-mini{display:flex;justify-content:flex-end;gap:12px;font-size:12px;margin-top:6px}.dns-link,.dns-mini button,.dns-row-actions button{color:#3b82f6;background:none;border:0;cursor:pointer}.dns-zones{margin-top:20px;border-top:1px solid #94a3b844;padding-top:16px}.dns-zone{display:block;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:7px;padding:8px 10px;margin-top:5px;overflow-wrap:anywhere}.dns-zone small{display:block;font-size:11px;color:#8490a3}
-.dns-top{display:flex;justify-content:space-between;align-items:start;gap:12px;margin-bottom:18px}.dns-top h2{font-size:20px;font-weight:650;overflow-wrap:anywhere;margin:3px 0}.dns-actions{display:flex;gap:8px;flex-shrink:0}.dns-muted{font-size:12px;color:#8490a3;line-height:1.5}.dns-filters{display:flex;gap:8px;align-items:center;margin-bottom:12px}.dns-input{border:1px solid #94a3b870;border-radius:6px;padding:8px 10px;background:transparent;color:inherit;min-width:0;width:100%;font-size:13px}.dns-filters input{flex:1}.dns-filters select{width:125px}.dns-filters span{white-space:nowrap}
-.dns-table-scroll{overflow-x:auto}.dns-table{width:100%;border-collapse:collapse;font-size:13px;min-width:630px}.dns-table th{text-align:left;font-size:11px;text-transform:uppercase;color:#8490a3;font-weight:600;padding:9px 8px;border-bottom:1px solid #94a3b855}.dns-table td{padding:12px 8px;border-bottom:1px solid #94a3b82c;vertical-align:top}.dns-dnsname{max-width:200px;overflow-wrap:anywhere;font-weight:500}.dns-values{max-width:260px;overflow-wrap:anywhere;white-space:pre-wrap}.dns-values div+div{margin-top:4px}.dns-type{display:inline-block;padding:2px 6px;border-radius:4px;background:#64748b20;font-size:11px;font-weight:650}.dns-orange{color:#ea580c;white-space:nowrap}.dns-gray{color:#8490a3;white-space:nowrap}.dns-row-actions{display:flex;gap:8px;white-space:nowrap}.dns-row-actions .dns-danger{color:#dc2626}.dns-empty{text-align:center}.dns-pagination{display:flex;justify-content:flex-end;gap:14px;margin:14px 0 8px;font-size:12px;align-items:center}.dns-pagination button{padding:5px 9px;border:1px solid #94a3b860;border-radius:4px;background:none}.dns-note{margin-top:12px}.dns-error{border:1px solid #dc26264d;border-radius:6px;color:#dc2626;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;margin:6px 0}.dns-record-context{padding:10px;background:#3b82f611;border-radius:6px;margin-bottom:14px;font-size:13px}.dns-account button:disabled,.dns-zone:disabled,.dns-pagination button:disabled,.dns-row-actions button:disabled,.dns-link:disabled{opacity:.5;cursor:not-allowed}
-@media(max-width:950px){.dns-grid{grid-template-columns:1fr}.dns-intro{align-items:flex-start;flex-direction:column}.dns-side{max-height:430px;overflow:auto}}@media(max-width:600px){.dns-wrap{padding:10px}.dns-intro{padding:16px}.dns-counts{gap:12px}.dns-counts strong{font-size:20px}.dns-top{flex-direction:column}.dns-filters{flex-wrap:wrap}}
+.dns-account{border:1px solid var(--ui-color-border);border-radius:var(--ui-radius-lg);padding:8px;margin-bottom:8px}.dns-account.selected,.dns-zone.selected{border-color:var(--ui-color-link);background:var(--ui-color-surface-selected)}
+.dns-account-name{display:flex;gap:9px;text-align:left;align-items:center;width:100%;background:none;border:0;padding:0}.dns-account-name strong{display:block;overflow-wrap:anywhere}.dns-account-name small,.dns-table small{display:block;font-size:11px;color:var(--ui-color-foreground-muted);overflow-wrap:anywhere}.dns-provider-logo{display:grid;place-items:center;background:var(--ui-color-surface-fill);color:var(--ui-color-foreground);border-radius:var(--ui-radius-md);width:32px;height:32px;flex-shrink:0;font-weight:700;font-size:12px}.dns-provider-logo.cloudflare{background:var(--ui-color-warning-soft);color:var(--ui-color-warning-strong)}.dns-provider-logo.huaweicloud{background:var(--ui-color-danger-soft);color:var(--ui-color-danger-strong)}
+.dns-mini{display:flex;justify-content:flex-end;gap:12px;font-size:12px;margin-top:6px}.dns-link,.dns-mini button,.dns-row-actions button{color:var(--ui-color-link);background:none;border:0;cursor:pointer}.dns-zones{margin-top:20px;border-top:1px solid var(--ui-color-border);padding-top:16px}.dns-zone{display:block;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:var(--ui-radius-lg);padding:8px 10px;margin-top:5px;overflow-wrap:anywhere}.dns-zone small{display:block;font-size:11px;color:var(--ui-color-foreground-muted)}
+.dns-top{display:flex;justify-content:space-between;align-items:start;gap:12px;margin-bottom:18px}.dns-top h2{font-size:20px;font-weight:650;overflow-wrap:anywhere;margin:3px 0}.dns-actions{display:flex;gap:8px;flex-shrink:0}.dns-muted{font-size:12px;color:var(--ui-color-foreground-muted);line-height:1.5}.dns-filters{display:flex;gap:8px;align-items:center;margin-bottom:12px}.dns-input{border:0;padding:0 var(--ui-control-padding-x-lg);min-height:var(--ui-control-height-lg);background:transparent;color:var(--ui-color-foreground);min-width:0;width:100%;font-size:var(--ui-control-font-size-lg)}.dns-filters .dns-input-frame{flex:1;min-width:0}.dns-filters .dns-type-filter{flex:0 0 125px}.dns-filters span{white-space:nowrap}
+.dns-table-scroll{overflow-x:auto}.dns-table{width:100%;border-collapse:collapse;font-size:13px;min-width:630px}.dns-table th{text-align:left;font-size:11px;text-transform:uppercase;color:var(--ui-color-foreground-muted);font-weight:600;padding:9px 8px;border-bottom:1px solid var(--ui-color-border)}.dns-table td{padding:12px 8px;border-bottom:1px solid var(--ui-color-border);vertical-align:top}.dns-dnsname{max-width:200px;overflow-wrap:anywhere;font-weight:500}.dns-values{max-width:260px;overflow-wrap:anywhere;white-space:pre-wrap}.dns-values div+div{margin-top:4px}.dns-orange{color:var(--ui-color-warning-strong);white-space:nowrap}.dns-gray{color:var(--ui-color-foreground-muted);white-space:nowrap}.dns-row-actions{display:flex;gap:8px;white-space:nowrap}.dns-row-actions .dns-danger{color:var(--ui-color-danger-strong)}.dns-empty{text-align:center}.dns-pagination{display:flex;justify-content:flex-end;gap:14px;margin:14px 0 8px;font-size:12px;align-items:center}.dns-pagination button{padding:5px 9px;border:1px solid var(--ui-color-border);border-radius:var(--ui-radius-sm);background:none}.dns-note{margin-top:12px}.dns-error{border:1px solid var(--ui-color-danger-soft);border-radius:var(--ui-radius-md);color:var(--ui-color-danger-strong);padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;margin:6px 0}.dns-record-context{padding:10px;background:var(--ui-color-surface-selected);border-radius:var(--ui-radius-md);margin-bottom:14px;font-size:13px}.dns-account button:disabled,.dns-zone:disabled,.dns-pagination button:disabled,.dns-row-actions button:disabled,.dns-link:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:950px){.dns-grid{grid-template-columns:1fr}.dns-intro{align-items:flex-start;flex-direction:column}.dns-side{max-height:430px;overflow:auto}}@media(max-width:600px){.dns-wrap{padding:0}.dns-intro{padding:16px}.dns-counts{gap:12px}.dns-counts strong{font-size:20px}.dns-top{flex-direction:column}.dns-filters{flex-wrap:wrap}}
 
-.dns-provider-logo.aliyun{background:#fff1e6;color:#b45309}.dns-provider-logo.tencentcloud{background:#e0f2fe;color:#0369a1}
-.dns-modal-form,.dns-modal-footer{
-  --dns-fg:var(--ui-color-foreground,#20252d);--dns-muted-fg:var(--ui-color-foreground-muted,#64748b);
-  --dns-control-bg:var(--ui-color-background,#fff);--dns-border:var(--ui-color-border,#cbd5e1);
-  --dns-primary:var(--ui-color-primary,#087d5c);--dns-primary-fg:var(--ui-color-primary-foreground,#fff);
-  --dns-hover-bg:var(--ui-color-surface-hover,#f1f5f9);--dns-focus:var(--ui-color-primary,#087d5c);
-  color:var(--dns-fg);color-scheme:light;
-}
-:global([data-theme=dark]) .dns-modal-form,:global([data-theme=dark]) .dns-modal-footer{
-  --dns-fg:var(--ui-color-foreground,#e2e8f0);--dns-muted-fg:var(--ui-color-foreground-muted,#a3b1c6);
-  --dns-control-bg:var(--ui-color-background,#18212d);--dns-border:var(--ui-color-border,#526174);
-  --dns-primary:var(--ui-color-primary,#47cfa2);--dns-primary-fg:var(--ui-color-primary-foreground,#10271f);
-  --dns-hover-bg:var(--ui-color-surface-hover,#273447);--dns-focus:var(--ui-color-primary,#47cfa2);color-scheme:dark;
-}
+.dns-provider-logo.aliyun{background:var(--ui-color-warning-soft);color:var(--ui-color-warning-strong)}.dns-provider-logo.tencentcloud{background:var(--ui-color-info-soft);color:var(--ui-color-info-strong)}
 .dns-modal-form{display:grid;gap:12px;margin:0;min-width:0}
 .dns-modal-fields{display:grid;gap:13px;margin:0;padding:0;border:0;min-width:0}
 .dns-field{display:grid;gap:5px;min-width:0}
 .dns-field>label{font-size:13px;font-weight:550;line-height:1.45;color:inherit}
-.dns-field>label>span{color:var(--dns-muted-fg);font-weight:400}
-.dns-control{box-sizing:border-box;display:block;width:100%;min-width:0;max-width:100%;min-height:36px;padding:7px 10px;border:1px solid var(--dns-border);border-radius:6px;background:var(--dns-control-bg);color:var(--dns-fg);font:inherit;font-size:14px;line-height:20px;outline:0}
-.dns-control:focus{border-color:var(--dns-focus);outline:2px solid color-mix(in srgb,var(--dns-focus) 30%,transparent);outline-offset:0}
+.dns-field>label>span{color:var(--ui-color-foreground-muted);font-weight:400}
+.dns-control{box-sizing:border-box;display:block;width:100%;min-width:0;max-width:100%;min-height:var(--ui-control-height-lg);padding:0 var(--ui-control-padding-x-lg);border:0;background:transparent;color:var(--ui-color-foreground);font:inherit;font-size:var(--ui-control-font-size-lg);line-height:var(--ui-control-line-height-lg);outline:0}
+.dns-control-frame,.dns-input-frame{box-sizing:border-box;min-width:0;width:100%;border:1px solid var(--ui-color-input);border-radius:var(--ui-radius-md);background:var(--ui-color-surface)}
+.dns-control-frame:focus-within,.dns-input-frame:focus-within{border-color:var(--ui-color-ring);outline:2px solid color-mix(in srgb,var(--ui-color-ring) 30%,transparent);outline-offset:0}
+.dns-control:focus,.dns-input:focus{outline:none}
 .dns-control:disabled,.dns-control[readonly]{opacity:.76;cursor:default}
 .dns-select{appearance:auto;cursor:pointer;padding-right:8px}
-.dns-select option{color:var(--dns-fg);background:var(--dns-control-bg)}
-textarea.dns-control{resize:vertical;min-height:72px}
-.dns-help{font-size:12px;line-height:1.5;color:var(--dns-muted-fg);margin:0;overflow-wrap:anywhere}
+.dns-select option{color:var(--ui-color-foreground);background:var(--ui-color-surface)}
+textarea.dns-control{resize:vertical;min-height:calc(2 * var(--ui-control-height-lg));padding-block:0.5rem}
+.dns-help{font-size:12px;line-height:1.5;color:var(--ui-color-foreground-muted);margin:0;overflow-wrap:anywhere}
 .dns-field-warning{font-weight:600}
 .dns-password-field{position:relative;display:flex;min-width:0;align-items:center}
 .dns-password-field>.dns-control{padding-right:55px}
-.dns-reveal{position:absolute;right:5px;display:flex;align-items:center;justify-content:center;min-width:42px;min-height:28px;border:0;border-radius:4px;background:transparent;color:var(--dns-muted-fg);font:inherit;font-size:12px;line-height:1;cursor:pointer}
-.dns-reveal:hover{background:var(--dns-hover-bg);color:var(--dns-fg)}
+.dns-reveal{position:absolute;right:5px;display:flex;align-items:center;justify-content:center;min-width:42px;min-height:28px;border:0;border-radius:var(--ui-radius-sm);background:transparent;color:var(--ui-color-foreground-muted);font:inherit;font-size:12px;line-height:1;cursor:pointer}
+.dns-reveal:hover{background:var(--ui-color-surface-hover);color:var(--ui-color-foreground)}
 .dns-checkbox{display:flex;gap:8px;align-items:center;cursor:pointer;font-size:13px;line-height:1.5}
-.dns-checkbox input{width:16px;height:16px;accent-color:var(--dns-focus);flex-shrink:0;margin:0}
-.dns-modal-form .dns-record-context{margin:0;background:var(--dns-hover-bg);color:var(--dns-fg);overflow-wrap:anywhere}
+.dns-checkbox input{width:16px;height:16px;accent-color:var(--ui-color-ring);flex-shrink:0;margin:0}
+.dns-modal-form .dns-record-context{margin:0;background:var(--ui-color-surface-hover);color:var(--ui-color-foreground);overflow-wrap:anywhere}
 .dns-modal-footer{width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
-.dns-modal-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:64px;min-height:36px;padding:8px 14px;border:1px solid var(--dns-border);border-radius:6px;color:var(--dns-fg);background:var(--dns-control-bg);font:inherit;font-size:13px;font-weight:550;line-height:1.25;cursor:pointer}
-.dns-modal-button:hover:not(:disabled){background:var(--dns-hover-bg)}
-.dns-modal-primary{border-color:var(--dns-primary);color:var(--dns-primary-fg);background:var(--dns-primary)}
-.dns-modal-primary:hover:not(:disabled){background:color-mix(in srgb,var(--dns-primary) 90%,var(--dns-fg))}
-.dns-modal-button:disabled,.dns-reveal:disabled{opacity:.5;cursor:not-allowed}
-.dns-modal-button:focus-visible,.dns-reveal:focus-visible{outline:2px solid var(--dns-focus);outline-offset:2px}
-@media(max-width:600px){.dns-modal-fields{gap:11px}.dns-control{font-size:16px;min-height:40px}.dns-modal-button{min-height:40px}}
+.dns-reveal:disabled{opacity:.5;cursor:not-allowed}
+.dns-reveal:focus-visible{outline:2px solid var(--ui-color-ring);outline-offset:2px}
+@media(max-width:600px){.dns-modal-fields{gap:11px}.dns-control{font-size:var(--ui-control-font-size-xl);min-height:var(--ui-control-height-xl)}}
+}
 </style>
