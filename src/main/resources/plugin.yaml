@@ -1,0 +1,20 @@
+# Refer https://docs.halo.run/developer-guide/plugin/basics/manifest
+apiVersion: plugin.halo.run/v1alpha1
+kind: Plugin
+metadata:
+  name: halo-plugin-dns-manager
+spec:
+  enabled: true
+  requires: ">=2.26.0"
+  author:
+    name: iLay1678
+    website: https://ilay.top
+  logo: logo.svg
+  homepage: https://github.com/iLay1678/halo-plugin-dns-manager#readme
+  repo: https://github.com/iLay1678/halo-plugin-dns-manager
+  issues: https://github.com/iLay1678/halo-plugin-dns-manager/issues
+  displayName: "DNS 管理"
+  description: "在 Halo 控制台统一管理 Cloudflare、华为云等 DNS 服务商的域名解析记录。"
+  license:
+    - name: GPL-3.0
+      url: https://github.com/iLay1678/halo-plugin-dns-manager/blob/main/LICENSE
