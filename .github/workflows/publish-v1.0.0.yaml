@@ -1,0 +1,140 @@
+name: Publish verified DNS Manager v1.0.0
+on:
+  push:
+    branches:
+      - release-automation/reset-v1.0.0
+    paths:
+      - .github/workflows/publish-v1.0.0.yaml
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: publish-dns-manager-v1.0.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TARGET: 4eb4a96ca52cecdc35bd8d6cf69166d9eb45acf2
+      SOURCE: f8c4c7c2449b7338d3e50085dff242846f799422
+      TREE: 66d307434d7742b4aa2413e49751a0e4d72e49d2
+      TAG: v1.0.0
+      RUN_ID: "51908486535"
+      ARTIFACT_ID: "17896593108"
+      ARTIFACT_SHA: d6f38c59f0e302de62f1132f58f3953dc39ba25a55d0943243954541a2d26878
+      JAR_SHA: 06af968fbf74f0fe88e293161ab9564919f9410c098ec03c8a9a31f7e46bcf96
+      JAR_SIZE: "85255"
+      JAR_NAME: halo-plugin-dns-manager-1.0.0.jar
+    steps:
+      - name: Verify source and immutable build provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$REPO" == iLay1678/halo-plugin-dns-manager ]]
+          [[ "$(gh api "repos/$REPO/branches/main" --jq .commit.sha)" == "$TARGET" ]]
+          for rev in "$TARGET" "$SOURCE"; do
+            [[ "$(gh api "repos/$REPO/git/commits/$rev" --jq .tree.sha)" == "$TREE" ]]
+          done
+          gh api "repos/$REPO/actions/runs/$RUN_ID" | jq -e --arg head "$SOURCE" '.head_sha == $head and .status == "completed" and .conclusion == "success"'
+          gh api "repos/$REPO/actions/artifacts/$ARTIFACT_ID" | jq -e --arg digest "sha256:$ARTIFACT_SHA" --arg head "$SOURCE" --arg run "$RUN_ID" '.expired == false and .digest == $digest and .workflow_run.head_sha == $head and (.workflow_run.id|tostring) == $run'
+      - name: Download the exact verified CI artifact
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: 17896593108
+          run-id: 51908486535
+          github-token: ${{ github.token }}
+          path: release-assets
+          merge-multiple: true
+      - name: Verify JAR and create checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          [[ "$(find . -type f | wc -l)" == 1 ]]
+          [[ -f "$JAR_NAME" ]]
+          [[ "$(stat -c %s "$JAR_NAME")" == "$JAR_SIZE" ]]
+          echo "$JAR_SHA  $JAR_NAME" | sha256sum -c -
+          unzip -p "$JAR_NAME" plugin.yaml | grep -Eq '^[[:space:]]+version: "1\.0\.0"$'
+          unzip -p "$JAR_NAME" plugin.yaml | grep -F '  requires: ">=2.28.0"'
+          sha256sum "$JAR_NAME" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create draft, verify assets, and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'EOF'
+          ## 首次正式发布
+
+          - 最低要求 Halo **2.28.0**。
+          - 支持 Cloudflare、华为云公网 DNS、阿里云 DNS、腾讯云 DNSPod，多账户及普通 DNS 解析记录增删改查。
+          - 华为云中国站（北京四）/国际站（新加坡）固定区域，无需输入区域。
+          - 适配新版 Halo 控制台：ESM、独立 CSS 层、语义设计变量、新版页面和受控弹窗；浅色/深色、桌面/手机兼容。
+          - 保留账户数据、安全校验和高级记录只读保护。
+
+          ## 验证
+
+          29 项 Java 回归、6 项 UI 回归、ESM/CSS 审计及 CI 构建通过。发布 JAR 为同一份已在官方 Halo 2.28.0 实际安装启动并验证的 CI 产物，SHA-256 见附件。测试使用模拟 DNS 请求，未修改真实云账户。
+
+          已验证旧测试版 1.1.0 通过 Halo 本地上传更新为本正式 1.0.0，原有模拟账户保持不变。已安装旧测试版的用户请手动上传新 JAR 更新，无需先卸载。
+          EOF
+          releases() {
+            gh api --paginate "repos/$REPO/releases?per_page=100" | jq -s --arg tag "$TAG" 'add | map(select(.tag_name == $tag))'
+          }
+          existing="$(releases)"
+          [[ "$(jq 'length' <<< "$existing")" == 0 ]] || { echo "Release already exists; inspect before retry"; exit 1; }
+          gh release create "$TAG" "release-assets/$JAR_NAME" release-assets/SHA256SUMS.txt --repo "$REPO" --draft --target "$TARGET" --title "$TAG" --notes-file release-notes.md
+          ID=""
+          for i in {1..20}; do
+            existing="$(releases)"
+            if [[ "$(jq 'length' <<< "$existing")" == 1 ]]; then
+              ID="$(jq -r '.[0].id' <<< "$existing")"
+              break
+            fi
+            sleep 2
+          done
+          [[ "$ID" =~ ^[0-9]+$ ]]
+          CHECKSUM_SHA="$(sha256sum release-assets/SHA256SUMS.txt | cut -d' ' -f1)"
+          CHECKSUM_SIZE="$(stat -c %s release-assets/SHA256SUMS.txt)"
+          for i in {1..15}; do
+            draft="$(gh api "repos/$REPO/releases/$ID")"
+            if jq -e --arg tag "$TAG" --arg target "$TARGET" --arg name "$JAR_NAME" --arg sha "sha256:$JAR_SHA" --arg size "$JAR_SIZE" --arg checksum "sha256:$CHECKSUM_SHA" --arg checksumsize "$CHECKSUM_SIZE" '
+              .draft == true and .tag_name == $tag and .target_commitish == $target and
+              (.assets | length == 2) and
+              any(.assets[]; .name == $name and .state == "uploaded" and .digest == $sha and (.size|tostring) == $size) and
+              any(.assets[]; .name == "SHA256SUMS.txt" and .state == "uploaded" and .digest == $checksum and (.size|tostring) == $checksumsize)
+              ' <<< "$draft"; then break; fi
+            [[ "$i" != 15 ]] || exit 1
+            sleep 2
+          done
+          gh api --method PATCH "repos/$REPO/releases/$ID" -F draft=false -f make_latest=true | jq -e --arg tag "$TAG" '.draft == false and .tag_name == $tag'
+          for i in {1..15}; do
+            ref="$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null || true)"
+            if [[ "$ref" == "$TARGET" ]]; then break; fi
+            [[ "$i" != 15 ]] || exit 1
+            sleep 2
+          done
+          gh api "repos/$REPO/releases/$ID" --jq '{tag_name,html_url,draft,published_at,assets:[.assets[]|{name,size,digest}]}'
+      - name: Remove only the superseded release and its verified tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          NEW="$(gh api "repos/$REPO/releases/tags/$TAG")"
+          jq -e --arg tag "$TAG" --arg target "$TARGET" --arg name "$JAR_NAME" --arg sha "sha256:$JAR_SHA" '.draft == false and .tag_name == $tag and .target_commitish == $target and any(.assets[]; .name == $name and .digest == $sha and .state=="uploaded")' <<< "$NEW"
+          [[ "$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha)" == "$TARGET" ]]
+          OLD_ID=498089264
+          OLD_TAG=v1.1.0
+          OLD_SHA=284c174279fa99be3e0407a5d3ab70e3c490cfd4
+          OLD="$(gh api "repos/$REPO/releases/$OLD_ID")"
+          jq -e --arg tag "$OLD_TAG" --arg sha "$OLD_SHA" '.tag_name == $tag and .target_commitish == $sha and .draft == false' <<< "$OLD"
+          [[ "$(gh api "repos/$REPO/git/ref/tags/$OLD_TAG" --jq .object.sha)" == "$OLD_SHA" ]]
+          gh api --method DELETE "repos/$REPO/releases/$OLD_ID"
+          gh api --method DELETE "repos/$REPO/git/refs/tags/$OLD_TAG"
+          for i in {1..15}; do
+            all="$(gh api --paginate "repos/$REPO/releases?per_page=100" | jq -s add)"
+            if jq -e --arg tag "$TAG" 'length == 1 and .[0].tag_name == $tag and .[0].draft == false' <<< "$all" && ! gh api "repos/$REPO/git/ref/tags/$OLD_TAG" >/dev/null 2>&1; then break; fi
+            [[ "$i" != 15 ]] || exit 1
+            sleep 2
+          done
+          gh api "repos/$REPO/releases/latest" --jq '{tag_name,html_url,assets:[.assets[]|{name,size,digest}]}'
