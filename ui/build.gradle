@@ -18,7 +18,7 @@ tasks.register('pnpmBuild', PnpmTask) {
     args = ['build']
     dependsOn tasks.named('pnpmInstall')
     inputs.dir(layout.projectDirectory.dir('src'))
-    inputs.files('package.json', 'pnpm-lock.yaml', 'vite.config.ts', 'tsconfig.app.json')
+    inputs.files('package.json', 'pnpm-lock.yaml', 'vite.config.ts', 'tsconfig.app.json', 'audit-ui.cjs')
     inputs.file(rootProject.layout.projectDirectory.file('src/main/resources/plugin.yaml'))
     outputs.dir(layout.buildDirectory.dir('dist'))
 }
