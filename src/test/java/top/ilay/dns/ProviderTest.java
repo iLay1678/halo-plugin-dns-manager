@@ -110,4 +110,33 @@ class ProviderTest {
         assertEquals(account.secretKey(),rotated.secretKey());
         assertThrows(IllegalArgumentException.class,()->store.build("test",new AccountInput("test","huaweicloud","evil.com","DUMMYAK","DUMMYSK"),null));
     }
+    @Test void huaweiPublicDnsSelectsExactlyOneOfficialSite() {
+        var f=new Fake(HW_ZONE,HW_ZONE,HW_ZONE);
+        var p=new HuaweiProvider(f);
+        var intl=new Account("c","international","huaweicloud","ap-southeast-3","DUMMYAK","DUMMYSK");
+        var defaultSite=new Account("d","default","huaweicloud","","DUMMYAK","DUMMYSK");
+        p.zones(HW); p.zones(intl); p.zones(defaultSite);
+        assertEquals("dns.cn-north-4.myhuaweicloud.com",f.calls.get(0).uri().getHost());
+        assertEquals("dns.ap-southeast-3.myhuaweicloud.com",f.calls.get(1).uri().getHost());
+        assertEquals("dns.cn-north-4.myhuaweicloud.com",f.calls.get(2).uri().getHost());
+        assertThrows(IllegalArgumentException.class,()->p.zones(new Account("x","legacy","huaweicloud",
+            "cn-east-3","DUMMYAK","DUMMYSK")));
+        assertEquals(3,f.calls.size());
+        var store=new AccountStore(null,new ProviderRegistry(List.of(p)));
+        var account=store.build("test",new AccountInput("my dns","huaweicloud","","DUMMYAK","DUMMYSK"),null);
+        assertEquals("cn-north-4",account.region());
+        assertEquals("ap-southeast-3",store.build("test",
+            new AccountInput("intl","huaweicloud","ap-southeast-3","",""),account).region());
+        assertThrows(IllegalArgumentException.class,()->store.build("test",
+            new AccountInput("test","huaweicloud","cn-east-3","DUMMYAK","DUMMYSK"),null));
+    }
+    @Test void transportAcceptsOnlyFixedHttpsHosts() {
+        var allowed=List.of("api.cloudflare.com","dns.cn-north-4.myhuaweicloud.com",
+            "dns.ap-southeast-3.myhuaweicloud.com","alidns.aliyuncs.com","dnspod.tencentcloudapi.com");
+        for(String host:allowed) assertTrue(DnsTransport.Http.allowedEndpoint(URI.create("https://"+host+"/")));
+        for(String url:List.of("http://api.cloudflare.com/","https://api.cloudflare.com.evil.test/",
+            "https://user@api.cloudflare.com/","https://api.cloudflare.com:443/",
+            "https://dns.cn-east-3.myhuaweicloud.com/","https://evil.test/","https:///missing"))
+            assertFalse(DnsTransport.Http.allowedEndpoint(URI.create(url)));
+    }
 }

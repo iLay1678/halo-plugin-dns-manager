@@ -14,7 +14,7 @@ spec:
   repo: https://github.com/iLay1678/halo-plugin-dns-manager
   issues: https://github.com/iLay1678/halo-plugin-dns-manager/issues
   displayName: "DNS 管理"
-  description: "在 Halo 控制台统一管理 Cloudflare、华为云等 DNS 服务商的域名解析记录。"
+  description: "在 Halo 控制台统一管理 Cloudflare、华为云、阿里云和腾讯云 DNS 服务商的域名解析记录。"
   license:
     - name: GPL-3.0
       url: https://github.com/iLay1678/halo-plugin-dns-manager/blob/main/LICENSE

@@ -4,8 +4,21 @@ import java.util.List;
 
 public final class Models {
     private Models() {}
+    public record RegionOption(String value, String label) {}
     public record ProviderInfo(String id, String label, boolean multipleValues, boolean proxy,
-                               List<String> types, String accessKeyLabel, String secretLabel, String regionDefault) {}
+                               List<String> types, String accessKeyLabel, String secretLabel, String regionDefault,
+                               boolean supportsComment, List<RegionOption> regionOptions) {
+        public ProviderInfo(String id, String label, boolean multipleValues, boolean proxy,
+                            List<String> types, String accessKeyLabel, String secretLabel, String regionDefault,
+                            boolean supportsComment) {
+            this(id, label, multipleValues, proxy, types, accessKeyLabel, secretLabel, regionDefault,
+                supportsComment, regionDefault.isBlank() ? List.of() : List.of(new RegionOption(regionDefault, regionDefault)));
+        }
+        public ProviderInfo(String id, String label, boolean multipleValues, boolean proxy,
+                            List<String> types, String accessKeyLabel, String secretLabel, String regionDefault) {
+            this(id, label, multipleValues, proxy, types, accessKeyLabel, secretLabel, regionDefault, true);
+        }
+    }
     public record Account(String id, String name, String provider, String region, String accessKey,
                           String secretKey) {
         // Never let record default toString include credentials.

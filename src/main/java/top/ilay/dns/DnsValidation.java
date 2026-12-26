@@ -66,7 +66,7 @@ final class DnsValidation {
         String name = owner(input.name(), zone);
         if (input.type().equals("NS") && name.equals(ascii(zone,false))) throw new IllegalArgumentException("根域名 NS 记录禁止修改");
         if (input.type().equals("CNAME") && name.equals(ascii(zone,false)) && !proxy)
-            throw new IllegalArgumentException("华为云根域名不支持普通 CNAME");
+            throw new IllegalArgumentException("此服务商的根域名普通 CNAME 暂不支持");
         int ttl = input.ttl() == null ? 300 : input.ttl();
         if (ttl < (proxy ? 60 : 1) || ttl > 86400) {
             if (!(proxy && ttl == 1)) throw new IllegalArgumentException("TTL 超出支持范围");
@@ -75,7 +75,7 @@ final class DnsValidation {
         if (proxied && (!proxy || !PROXY_TYPES.contains(input.type()))) throw new IllegalArgumentException("此记录不支持代理");
         if (proxied) ttl = 1;
         if (input.values() == null || input.values().isEmpty() || input.values().size() > (many ? 100 : 1))
-            throw new IllegalArgumentException(many ? "请输入 1–100 个记录值" : "Cloudflare 每条记录仅支持一个值");
+            throw new IllegalArgumentException(many ? "请输入 1–100 个记录值" : "此服务商每条记录仅支持一个值");
         List<String> values = input.values().stream().map(v -> validateValue(input.type(),v)).distinct().toList();
         if (input.type().equals("CNAME") && values.size() != 1) throw new IllegalArgumentException("CNAME 只允许一个目标");
         String comment = input.comment() == null ? "" : input.comment().strip();

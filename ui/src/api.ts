@@ -1,7 +1,7 @@
 import { axiosInstance } from '@halo-dev/api-client'
 export type Provider = {
   id: string; label: string; multipleValues: boolean; proxy: boolean; types: string[];
-  accessKeyLabel: string; secretLabel: string; regionDefault: string
+  accessKeyLabel: string; secretLabel: string; regionDefault: string; supportsComment?: boolean; regionOptions?: {value: string; label: string}[]
 }
 export type Account = { id: string; name: string; provider: string; region: string }
 export type AccountInput = { name: string; provider: string; region: string; accessKey: string; secretKey: string }

@@ -20,10 +20,19 @@ interface DnsTransport {
         private static final ObjectMapper JSON = new ObjectMapper();
         private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8))
             .followRedirects(HttpClient.Redirect.NEVER).build();
+        static boolean allowedEndpoint(URI uri) {
+            return "https".equals(uri.getScheme()) && uri.getUserInfo()==null && uri.getPort()==-1
+                && uri.getHost()!=null && java.util.Set.of(
+                    "api.cloudflare.com",
+                    "dns.cn-north-4.myhuaweicloud.com",
+                    "dns.ap-southeast-3.myhuaweicloud.com",
+                    "alidns.aliyuncs.com",
+                    "dnspod.tencentcloudapi.com"
+                ).contains(uri.getHost());
+        }
         public JsonNode send(String method, URI uri, Map<String,String> headers, String body) {
-            // Only fixed Cloudflare and Huawei DNS hostnames; no configurable arbitrary URL.
-            if (!"https".equals(uri.getScheme()) || uri.getUserInfo()!=null || uri.getPort()!=-1
-                || !(uri.getHost().equals("api.cloudflare.com") || uri.getHost().matches("dns\\.[a-z0-9-]+\\.myhuaweicloud\\.com")))
+            // Exact, fixed service endpoints; credentials cannot be routed to arbitrary hosts.
+            if (!allowedEndpoint(uri))
                 throw new IllegalArgumentException("不允许的 DNS API 地址");
             try {
                 var req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(18));

@@ -2,6 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { VButton, VCard, VEmpty, VLoading, VModal, VPageHeader, Dialog, Toast } from '@halo-dev/components'
 import { api, message, type Account, type AccountInput, type DnsRecord, type Provider, type RecordInput, type Zone } from './api'
+import { defaultRecordType, initialRegion, providerAbbreviation, recordComment, siteOptions, supportsComment } from './form-model'
 
 const providers = ref<Provider[]>([])
 const accounts = ref<Account[]>([])
@@ -82,33 +83,43 @@ async function loadRecords() {
   }catch(e){if(g===generation)error.value=message(e)}
   finally{if(g===generation)loading.value=false}
 }
-onMounted(()=>void loadAccounts())
-onBeforeUnmount(()=>{mounted=false;generation++})
+const viewportWidth = ref(typeof window === 'undefined' ? 1024 : window.innerWidth)
+const accountModalWidth = computed(() => Math.min(460, Math.max(0, viewportWidth.value - 24)))
+const recordModalWidth = computed(() => Math.min(520, Math.max(0, viewportWidth.value - 24)))
+function updateViewport(){ viewportWidth.value = window.innerWidth }
+onMounted(()=>{window.addEventListener('resize',updateViewport);void loadAccounts()})
+onBeforeUnmount(()=>{window.removeEventListener('resize',updateViewport);mounted=false;generation++})
 
 const accountEdit=ref<Account | null>(null)
 const showAccount=ref(false)
 const accountForm=reactive<AccountInput>({ name:'',provider:'cloudflare',region:'',accessKey:'',secretKey:'' })
 const formProvider=computed(()=>providers.value.find(p=>p.id===accountForm.provider))
 const accountError=ref('')
+const regionOptions=computed(()=>siteOptions(formProvider.value))
+const regionNeedsConfirmation=computed(()=>!!accountEdit.value && regionOptions.value.length>0 &&
+  !regionOptions.value.some(o=>o.value===accountEdit.value?.region))
+const revealAccessKey=ref(false)
+const revealSecretKey=ref(false)
 function openAccount(a:Account|null=null){
   accountEdit.value=a;accountError.value=''
   const provider=a?.provider ?? providers.value[0]?.id ?? 'cloudflare'
-  Object.assign(accountForm,{name:a?.name??'',provider,region:a?.region??providers.value.find(p=>p.id===provider)?.regionDefault??'',accessKey:'',secretKey:''})
+  Object.assign(accountForm,{name:a?.name??'',provider,region:initialRegion(providers.value.find(p=>p.id===provider),a),accessKey:'',secretKey:''})
+  revealAccessKey.value=false;revealSecretKey.value=false
   showAccount.value=true
 }
 watch(()=>accountForm.provider,(id,old)=>{
   if(!showAccount.value||accountEdit.value||id===old)return
-  accountForm.region=providers.value.find(p=>p.id===id)?.regionDefault??''
-  accountForm.accessKey='';accountForm.secretKey=''
+  accountForm.region=initialRegion(providers.value.find(p=>p.id===id))
+  accountForm.accessKey='';accountForm.secretKey='';revealAccessKey.value=false;revealSecretKey.value=false
 })
-function closeAccount(){if(busy.value)return;showAccount.value=false;accountForm.accessKey='';accountForm.secretKey=''}
+function closeAccount(){if(busy.value)return;showAccount.value=false;accountForm.accessKey='';accountForm.secretKey='';revealAccessKey.value=false;revealSecretKey.value=false}
 async function saveAccount(){
   if(busy.value)return
   busy.value=true;accountError.value=''
   try{
     const input={...accountForm}
     const saved=accountEdit.value?await api.updateAccount(accountEdit.value.id,input):await api.addAccount(input)
-    accountForm.accessKey='';accountForm.secretKey='';showAccount.value=false
+    accountForm.accessKey='';accountForm.secretKey='';revealAccessKey.value=false;revealSecretKey.value=false;showAccount.value=false
     Toast.success('账户已保存，正在读取域名')
     await loadAccounts(saved.id)
   }catch(e){accountError.value=message(e)}
@@ -129,6 +140,7 @@ const showRecord=ref(false)
 const editing=ref<DnsRecord|null>(null)
 const recordForm=reactive({name:'',type:'A',ttl:300,values:'',proxied:false,comment:''})
 const recordError=ref('')
+const canComment=computed(()=>supportsComment(currentProvider.value))
 const canProxy=computed(()=>!!currentProvider.value?.proxy && ['A','AAAA','CNAME'].includes(recordForm.type))
 const valueHelp=computed(()=>recordForm.type==='MX'?'格式：10 mail.example.com（优先级 + 邮件服务器）':
   recordForm.type==='TXT'?'例如 v=spf1 ...；支持 DNS 文本。':
@@ -137,7 +149,7 @@ watch(()=>recordForm.type,()=>{if(!canProxy.value)recordForm.proxied=false})
 function openRecord(r:DnsRecord|null=null){
   if(!currentZone.value||!currentProvider.value)return
   recordError.value='';editing.value=r
-  Object.assign(recordForm,{name:r?.name??'@',type:r?.type??'A',ttl:r?.ttl??300,values:r?.values.join('\n')??'',proxied:r?.proxied??false,comment:r?.comment??''})
+  Object.assign(recordForm,{name:r?.name??'@',type:r?.type??defaultRecordType(currentProvider.value),ttl:r?.ttl??300,values:r?.values.join('\n')??'',proxied:r?.proxied??false,comment:r?.comment??''})
   showRecord.value=true
 }
 function closeRecord(){if(!busy.value)showRecord.value=false}
@@ -147,7 +159,7 @@ async function saveRecord(){
   const values=recordForm.type==='TXT'&&!currentProvider.value?.multipleValues?
     [recordForm.values]:recordForm.values.split(/\r?\n/).filter(v=>v.trim())
   const input:RecordInput={name:recordForm.name,type:recordForm.type,ttl:canProxy.value&&recordForm.proxied?1:Number(recordForm.ttl),
-    values,proxied:canProxy.value&&recordForm.proxied,comment:recordForm.comment,revision:prior?.revision}
+    values,proxied:canProxy.value&&recordForm.proxied,comment:recordComment(currentProvider.value,recordForm.comment,prior),revision:prior?.revision}
   busy.value=true;recordError.value=''
   try{
     if(prior)await api.updateRecord(a,z,prior.id,input)
@@ -185,7 +197,7 @@ function removeRecord(r:DnsRecord){
         <div v-if="accounts.length===0" class="dns-muted">尚未添加账户。先配置服务商 API 凭据。</div>
         <div v-for="a in accounts" :key="a.id" class="dns-account" :class="{ selected: accountId===a.id }">
           <button class="dns-account-name" :disabled="busy||loading" @click="selectAccount(a.id)">
-            <span class="dns-provider-logo" :class="a.provider">{{ a.provider==='cloudflare'?'CF':'HW' }}</span>
+            <span class="dns-provider-logo" :class="a.provider">{{ providerAbbreviation(a.provider) }}</span>
             <span><strong>{{ a.name }}</strong><small>{{ providerLabel(a.provider) }} {{ a.region }}</small></span>
           </button>
           <div class="dns-mini"><button :disabled="busy||loading" @click="openAccount(a)">设置</button><button :disabled="busy||loading" @click="removeAccount(a)">移除</button></div>
@@ -227,33 +239,107 @@ function removeRecord(r:DnsRecord){
     </div>
   </div>
 
-  <VModal v-if="showAccount" :title="accountEdit?'编辑 DNS 账户':'添加 DNS 账户'" :width="560" @close="closeAccount">
-    <FormKit id="dns-account-form" type="form" :actions="false" :disabled="busy" @submit="saveAccount">
-      <FormKit v-model="accountForm.name" name="accountName" label="账户名称" type="text" validation="required|length:1,80" placeholder="例如 我的 Cloudflare"/>
-      <FormKit v-model="accountForm.provider" name="provider" label="DNS 服务商" type="select" :disabled="!!accountEdit||busy" :options="providers.map(p=>({label:p.label,value:p.id}))" validation="required"/>
-      <FormKit v-if="formProvider?.regionDefault" v-model="accountForm.region" name="region" type="text" label="区域 ID" validation="required" :help="'例如 '+formProvider.regionDefault"/>
-      <FormKit v-if="formProvider?.accessKeyLabel" v-model="accountForm.accessKey" name="accessKey" type="password" :label="formProvider.accessKeyLabel" :validation="accountEdit?'':'required'" :help="accountEdit?'留空保留现有密钥':''" autocomplete="new-password"/>
-      <FormKit v-model="accountForm.secretKey" name="secretKey" type="password" :label="formProvider?.secretLabel??'密钥'" :validation="accountEdit?'':'required'" :help="accountEdit?'留空保留现有密钥':'仅保存在 Halo 服务端 Secret，不会回显。'" autocomplete="new-password"/>
+  <VModal v-if="showAccount" :title="accountEdit?'编辑 DNS 账户':'添加 DNS 账户'" :width="accountModalWidth" :body-class="['dns-modal-body']" @close="closeAccount">
+    <form id="dns-account-form" class="dns-modal-form" @submit.prevent="saveAccount">
+      <fieldset :disabled="busy" class="dns-modal-fields">
+        <div class="dns-field">
+          <label for="dns-account-name">账户名称 <span aria-hidden="true">*</span></label>
+          <input id="dns-account-name" v-model="accountForm.name" class="dns-control" name="accountName" type="text" required maxlength="80" placeholder="例如 我的 DNS 账户" autocomplete="off">
+        </div>
+        <div class="dns-field">
+          <label for="dns-account-provider">DNS 服务商 <span aria-hidden="true">*</span></label>
+          <select id="dns-account-provider" v-model="accountForm.provider" class="dns-control dns-select" name="provider" :disabled="!!accountEdit" required>
+            <option v-for="provider in providers" :key="provider.id" :value="provider.id">{{ provider.label }}</option>
+          </select>
+        </div>
+        <div v-if="regionOptions.length" class="dns-field">
+          <label for="dns-account-region">{{ formProvider?.id==='huaweicloud'?'华为云站点':'服务区域' }} <span aria-hidden="true">*</span></label>
+          <select id="dns-account-region" v-model="accountForm.region" class="dns-control dns-select" name="region" required aria-describedby="dns-region-help">
+            <option value="" disabled>请选择站点</option>
+            <option v-for="region in regionOptions" :key="region.value" :value="region.value">{{ region.label }}</option>
+          </select>
+          <p id="dns-region-help" class="dns-help" :class="{ 'dns-field-warning':regionNeedsConfirmation }">
+            {{ regionNeedsConfirmation?'历史区域不再适用，请核对凭据所属站点并明确选择后保存。':'选择凭据所属的站点，系统使用该站点固定的公网 DNS 区域。' }}
+          </p>
+        </div>
+        <div v-if="formProvider?.accessKeyLabel" class="dns-field">
+          <label for="dns-account-access">{{ formProvider.accessKeyLabel }} <span v-if="!accountEdit" aria-hidden="true">*</span></label>
+          <div class="dns-password-field">
+            <input id="dns-account-access" v-model="accountForm.accessKey" class="dns-control" name="accessKey" :type="revealAccessKey?'text':'password'" :required="!accountEdit" autocomplete="new-password">
+            <button type="button" class="dns-reveal" :aria-label="revealAccessKey?'隐藏访问密钥':'显示访问密钥'" :aria-pressed="revealAccessKey" @click="revealAccessKey=!revealAccessKey">{{ revealAccessKey?'隐藏':'显示' }}</button>
+          </div>
+          <p v-if="accountEdit" class="dns-help">留空保留现有密钥。</p>
+        </div>
+        <div class="dns-field">
+          <label for="dns-account-secret">{{formProvider?.secretLabel??'密钥'}} <span v-if="!accountEdit" aria-hidden="true">*</span></label>
+          <div class="dns-password-field">
+            <input id="dns-account-secret" v-model="accountForm.secretKey" class="dns-control" name="secretKey" :type="revealSecretKey?'text':'password'" :required="!accountEdit" aria-describedby="dns-secret-help" autocomplete="new-password">
+            <button type="button" class="dns-reveal" :aria-label="revealSecretKey?'隐藏密钥':'显示密钥'" :aria-pressed="revealSecretKey" @click="revealSecretKey=!revealSecretKey">{{ revealSecretKey?'隐藏':'显示' }}</button>
+          </div>
+          <p id="dns-secret-help" class="dns-help">{{ accountEdit?'留空保留现有密钥。':'仅保存在 Halo 服务端 Secret，不会回显。' }}</p>
+        </div>
+      </fieldset>
       <p v-if="accountError" role="alert" class="dns-error">{{accountError}}</p>
-      <p class="dns-muted">使用最小 DNS 权限的凭据。保存后会尝试读取托管域名，不会修改 DNS。</p>
-      <VButton type="primary" :loading="busy" :disabled="busy" @click="saveAccount">保存账户</VButton>
-    </FormKit>
+      <p class="dns-help">使用最小 DNS 权限的凭据。保存后会尝试读取托管域名，不会修改 DNS。</p>
+    </form>
+    <template #footer>
+      <div class="dns-modal-footer">
+        <button type="button" class="dns-modal-button" :disabled="busy" @click="closeAccount">取消</button>
+        <button form="dns-account-form" type="submit" class="dns-modal-button dns-modal-primary" :disabled="busy" :aria-busy="busy">{{busy?'保存中…':'保存账户'}}</button>
+      </div>
+    </template>
   </VModal>
-  <VModal v-if="showRecord" :title="editing?'编辑解析记录':'添加解析记录'" :width="620" @close="closeRecord">
-    <div class="dns-record-context">{{currentAccount?.name}} / {{currentZone?.name}}</div>
-    <FormKit id="dns-record-form" type="form" :actions="false" :disabled="busy" @submit="saveRecord">
-      <FormKit v-model="recordForm.type" name="recordType" label="解析类型" type="select" :disabled="!!editing||busy" :options="currentProvider?.types??[]" validation="required"/>
-      <FormKit v-model="recordForm.name" name="host" label="主机记录" type="text" validation="required" help="@ 代表根域名，www 代表子域名，也可填写完整域名。"/>
-      <FormKit v-model="recordForm.values" name="recordValues" :type="currentProvider?.multipleValues?'textarea':'text'" label="记录值" validation="required" :help="valueHelp+(currentProvider?.multipleValues?'；多个记录值每行一个。':'')"/>
-      <FormKit v-if="canProxy" v-model="recordForm.proxied" name="proxied" type="checkbox" label="通过 Cloudflare 代理（橙云）"/>
-      <FormKit v-if="!recordForm.proxied" v-model="recordForm.ttl" name="ttl" type="number" label="TTL（秒）" validation="required|min:1|max:86400" :help="currentProvider?.proxy?'1 表示自动，其他 TTL 取决于账户套餐。':'1 至 86400 秒。'"/>
-      <p v-else class="dns-muted">开启代理后 TTL 使用自动设置。</p>
-      <FormKit v-model="recordForm.comment" name="comment" type="text" label="备注" validation="length:0,100"/>
-      <p v-if="editing" class="dns-muted">当前记录：{{editing.values.join('、')}}，TTL {{editing.ttl}}</p>
+  <VModal v-if="showRecord" :title="editing?'编辑解析记录':'添加解析记录'" :width="recordModalWidth" :body-class="['dns-modal-body']" @close="closeRecord">
+    <form id="dns-record-form" class="dns-modal-form" @submit.prevent="saveRecord">
+      <div class="dns-record-context">{{currentAccount?.name}} / {{currentZone?.name}}</div>
+      <fieldset :disabled="busy" class="dns-modal-fields">
+        <div class="dns-field">
+          <label for="dns-record-type">解析类型 <span aria-hidden="true">*</span></label>
+          <select id="dns-record-type" v-model="recordForm.type" class="dns-control dns-select" name="recordType" :disabled="!!editing" required>
+            <option v-for="type in currentProvider?.types??[]" :key="type" :value="type">{{type}}</option>
+          </select>
+        </div>
+        <div class="dns-field">
+          <label for="dns-record-name">主机记录 <span aria-hidden="true">*</span></label>
+          <input id="dns-record-name" v-model="recordForm.name" class="dns-control" name="host" type="text" aria-describedby="dns-record-host-help" required autocomplete="off">
+          <p id="dns-record-host-help" class="dns-help">@ 代表根域名，www 代表子域名，也可填写完整域名。</p>
+        </div>
+        <div class="dns-field">
+          <label for="dns-record-values">记录值 <span aria-hidden="true">*</span></label>
+          <textarea v-if="currentProvider?.multipleValues" id="dns-record-values" v-model="recordForm.values" class="dns-control" name="recordValues" rows="3" aria-describedby="dns-record-values-help" required></textarea>
+          <input v-else id="dns-record-values" v-model="recordForm.values" class="dns-control" name="recordValues" type="text" aria-describedby="dns-record-values-help" required autocomplete="off">
+          <p id="dns-record-values-help" class="dns-help">{{valueHelp}}{{currentProvider?.multipleValues?'；多个记录值每行一个。':''}}</p>
+        </div>
+        <label v-if="canProxy" class="dns-checkbox">
+          <input v-model="recordForm.proxied" type="checkbox" name="proxied">
+          <span>通过 {{ currentProvider?.label }} 代理（橙云）</span>
+        </label>
+        <div v-if="!recordForm.proxied" class="dns-field">
+          <label for="dns-record-ttl">TTL（秒） <span aria-hidden="true">*</span></label>
+          <input id="dns-record-ttl" v-model.number="recordForm.ttl" class="dns-control" name="ttl" type="number" min="1" max="86400" step="1" aria-describedby="dns-record-ttl-help" required>
+          <p id="dns-record-ttl-help" class="dns-help">{{currentProvider?.proxy?'1 表示自动，其他 TTL 取决于账户套餐。':'1 至 86400 秒。'}}</p>
+        </div>
+        <p v-else class="dns-help">开启代理后 TTL 使用自动设置。</p>
+        <div v-if="canComment" class="dns-field">
+          <label for="dns-record-comment">备注</label>
+          <input id="dns-record-comment" v-model="recordForm.comment" class="dns-control" name="comment" type="text" maxlength="100" autocomplete="off">
+        </div>
+        <div v-else-if="editing?.comment" class="dns-field">
+          <label for="dns-record-comment-readonly">备注（只读）</label>
+          <input id="dns-record-comment-readonly" :value="editing.comment" class="dns-control" type="text" readonly>
+          <p class="dns-help">该服务商暂不支持通过此插件修改备注。</p>
+        </div>
+      </fieldset>
+      <p v-if="editing" class="dns-help">当前记录：{{editing.values.join('、')}}，TTL {{editing.ttl}}</p>
       <p v-if="recordError" role="alert" class="dns-error">{{recordError}}</p>
-      <p class="dns-muted">保存将直接修改服务商 DNS 记录，请核对域名和记录值。</p>
-      <VButton type="primary" :loading="busy" :disabled="busy" @click="saveRecord">{{editing?'确认修改':'确认添加'}}</VButton>
-    </FormKit>
+      <p class="dns-help">保存将直接修改服务商 DNS 记录，请核对域名和记录值。</p>
+    </form>
+    <template #footer>
+      <div class="dns-modal-footer">
+        <button type="button" class="dns-modal-button" :disabled="busy" @click="closeRecord">取消</button>
+        <button form="dns-record-form" type="submit" class="dns-modal-button dns-modal-primary" :disabled="busy" :aria-busy="busy">{{busy?'提交中…':editing?'确认修改':'确认添加'}}</button>
+      </div>
+    </template>
   </VModal>
 </template>
 <style scoped>
@@ -269,4 +355,47 @@ function removeRecord(r:DnsRecord){
 .dns-top{display:flex;justify-content:space-between;align-items:start;gap:12px;margin-bottom:18px}.dns-top h2{font-size:20px;font-weight:650;overflow-wrap:anywhere;margin:3px 0}.dns-actions{display:flex;gap:8px;flex-shrink:0}.dns-muted{font-size:12px;color:#8490a3;line-height:1.5}.dns-filters{display:flex;gap:8px;align-items:center;margin-bottom:12px}.dns-input{border:1px solid #94a3b870;border-radius:6px;padding:8px 10px;background:transparent;color:inherit;min-width:0;width:100%;font-size:13px}.dns-filters input{flex:1}.dns-filters select{width:125px}.dns-filters span{white-space:nowrap}
 .dns-table-scroll{overflow-x:auto}.dns-table{width:100%;border-collapse:collapse;font-size:13px;min-width:630px}.dns-table th{text-align:left;font-size:11px;text-transform:uppercase;color:#8490a3;font-weight:600;padding:9px 8px;border-bottom:1px solid #94a3b855}.dns-table td{padding:12px 8px;border-bottom:1px solid #94a3b82c;vertical-align:top}.dns-dnsname{max-width:200px;overflow-wrap:anywhere;font-weight:500}.dns-values{max-width:260px;overflow-wrap:anywhere;white-space:pre-wrap}.dns-values div+div{margin-top:4px}.dns-type{display:inline-block;padding:2px 6px;border-radius:4px;background:#64748b20;font-size:11px;font-weight:650}.dns-orange{color:#ea580c;white-space:nowrap}.dns-gray{color:#8490a3;white-space:nowrap}.dns-row-actions{display:flex;gap:8px;white-space:nowrap}.dns-row-actions .dns-danger{color:#dc2626}.dns-empty{text-align:center}.dns-pagination{display:flex;justify-content:flex-end;gap:14px;margin:14px 0 8px;font-size:12px;align-items:center}.dns-pagination button{padding:5px 9px;border:1px solid #94a3b860;border-radius:4px;background:none}.dns-note{margin-top:12px}.dns-error{border:1px solid #dc26264d;border-radius:6px;color:#dc2626;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;margin:6px 0}.dns-record-context{padding:10px;background:#3b82f611;border-radius:6px;margin-bottom:14px;font-size:13px}.dns-account button:disabled,.dns-zone:disabled,.dns-pagination button:disabled,.dns-row-actions button:disabled,.dns-link:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:950px){.dns-grid{grid-template-columns:1fr}.dns-intro{align-items:flex-start;flex-direction:column}.dns-side{max-height:430px;overflow:auto}}@media(max-width:600px){.dns-wrap{padding:10px}.dns-intro{padding:16px}.dns-counts{gap:12px}.dns-counts strong{font-size:20px}.dns-top{flex-direction:column}.dns-filters{flex-wrap:wrap}}
+
+.dns-provider-logo.aliyun{background:#fff1e6;color:#b45309}.dns-provider-logo.tencentcloud{background:#e0f2fe;color:#0369a1}
+.dns-modal-form,.dns-modal-footer{
+  --dns-fg:var(--ui-color-foreground,#20252d);--dns-muted-fg:var(--ui-color-foreground-muted,#64748b);
+  --dns-control-bg:var(--ui-color-background,#fff);--dns-border:var(--ui-color-border,#cbd5e1);
+  --dns-primary:var(--ui-color-primary,#087d5c);--dns-primary-fg:var(--ui-color-primary-foreground,#fff);
+  --dns-hover-bg:var(--ui-color-surface-hover,#f1f5f9);--dns-focus:var(--ui-color-primary,#087d5c);
+  color:var(--dns-fg);color-scheme:light;
+}
+:global([data-theme=dark]) .dns-modal-form,:global([data-theme=dark]) .dns-modal-footer{
+  --dns-fg:var(--ui-color-foreground,#e2e8f0);--dns-muted-fg:var(--ui-color-foreground-muted,#a3b1c6);
+  --dns-control-bg:var(--ui-color-background,#18212d);--dns-border:var(--ui-color-border,#526174);
+  --dns-primary:var(--ui-color-primary,#47cfa2);--dns-primary-fg:var(--ui-color-primary-foreground,#10271f);
+  --dns-hover-bg:var(--ui-color-surface-hover,#273447);--dns-focus:var(--ui-color-primary,#47cfa2);color-scheme:dark;
+}
+.dns-modal-form{display:grid;gap:12px;margin:0;min-width:0}
+.dns-modal-fields{display:grid;gap:13px;margin:0;padding:0;border:0;min-width:0}
+.dns-field{display:grid;gap:5px;min-width:0}
+.dns-field>label{font-size:13px;font-weight:550;line-height:1.45;color:inherit}
+.dns-field>label>span{color:var(--dns-muted-fg);font-weight:400}
+.dns-control{box-sizing:border-box;display:block;width:100%;min-width:0;max-width:100%;min-height:36px;padding:7px 10px;border:1px solid var(--dns-border);border-radius:6px;background:var(--dns-control-bg);color:var(--dns-fg);font:inherit;font-size:14px;line-height:20px;outline:0}
+.dns-control:focus{border-color:var(--dns-focus);outline:2px solid color-mix(in srgb,var(--dns-focus) 30%,transparent);outline-offset:0}
+.dns-control:disabled,.dns-control[readonly]{opacity:.76;cursor:default}
+.dns-select{appearance:auto;cursor:pointer;padding-right:8px}
+.dns-select option{color:var(--dns-fg);background:var(--dns-control-bg)}
+textarea.dns-control{resize:vertical;min-height:72px}
+.dns-help{font-size:12px;line-height:1.5;color:var(--dns-muted-fg);margin:0;overflow-wrap:anywhere}
+.dns-field-warning{font-weight:600}
+.dns-password-field{position:relative;display:flex;min-width:0;align-items:center}
+.dns-password-field>.dns-control{padding-right:55px}
+.dns-reveal{position:absolute;right:5px;display:flex;align-items:center;justify-content:center;min-width:42px;min-height:28px;border:0;border-radius:4px;background:transparent;color:var(--dns-muted-fg);font:inherit;font-size:12px;line-height:1;cursor:pointer}
+.dns-reveal:hover{background:var(--dns-hover-bg);color:var(--dns-fg)}
+.dns-checkbox{display:flex;gap:8px;align-items:center;cursor:pointer;font-size:13px;line-height:1.5}
+.dns-checkbox input{width:16px;height:16px;accent-color:var(--dns-focus);flex-shrink:0;margin:0}
+.dns-modal-form .dns-record-context{margin:0;background:var(--dns-hover-bg);color:var(--dns-fg);overflow-wrap:anywhere}
+.dns-modal-footer{width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
+.dns-modal-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:64px;min-height:36px;padding:8px 14px;border:1px solid var(--dns-border);border-radius:6px;color:var(--dns-fg);background:var(--dns-control-bg);font:inherit;font-size:13px;font-weight:550;line-height:1.25;cursor:pointer}
+.dns-modal-button:hover:not(:disabled){background:var(--dns-hover-bg)}
+.dns-modal-primary{border-color:var(--dns-primary);color:var(--dns-primary-fg);background:var(--dns-primary)}
+.dns-modal-primary:hover:not(:disabled){background:color-mix(in srgb,var(--dns-primary) 90%,var(--dns-fg))}
+.dns-modal-button:disabled,.dns-reveal:disabled{opacity:.5;cursor:not-allowed}
+.dns-modal-button:focus-visible,.dns-reveal:focus-visible{outline:2px solid var(--dns-focus);outline-offset:2px}
+@media(max-width:600px){.dns-modal-fields{gap:11px}.dns-control{font-size:16px;min-height:40px}.dns-modal-button{min-height:40px}}
 </style>
