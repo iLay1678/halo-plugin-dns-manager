@@ -10,10 +10,17 @@ import static top.ilay.dns.DnsValidation.*;
 @Component
 public class HuaweiProvider extends ProviderSupport {
     public HuaweiProvider(DnsTransport http) { super(http); }
-    public ProviderInfo info() {return new ProviderInfo("huaweicloud","华为云 DNS",true,false,TYPES,"Access Key","Secret Key","cn-north-4");}
-    public void validate(Account a) {region(a.region());credential(a.accessKey(),"Access Key");credential(a.secretKey(),"Secret Key");}
+    public ProviderInfo info() {return new ProviderInfo("huaweicloud","华为云 DNS",true,false,TYPES,"Access Key","Secret Key","cn-north-4",true,
+        List.of(new RegionOption("cn-north-4","中国站（北京四）"),
+            new RegionOption("ap-southeast-3","国际站（新加坡）")));}
+    static String publicRegion(String s) {
+        if (s == null || s.isBlank()) return "cn-north-4";
+        if ("cn-north-4".equals(s) || "ap-southeast-3".equals(s)) return s;
+        throw new IllegalArgumentException("华为云公网 DNS 仅支持中国站（北京四）或国际站（新加坡），请编辑账户选择站点");
+    }
+    public void validate(Account a) {publicRegion(a.region());credential(a.accessKey(),"Access Key");credential(a.secretKey(),"Secret Key");}
     JsonNode api(Account a,String method,String path,Map<String,String> params,Object body) {
-        String endpoint="https://dns."+region(a.region())+".myhuaweicloud.com";
+        String endpoint="https://dns."+publicRegion(a.region())+".myhuaweicloud.com";
         URI uri=URI.create(endpoint+path+(params.isEmpty()?"":"?"+query(params)));
         String payload=body==null?"":json(body);
         return http.send(method,uri,HuaweiSigner.sign(method,uri,a.accessKey(),a.secretKey(),payload,Instant.now()),payload);

@@ -22,7 +22,7 @@ DNS 管理插件让超级管理员在 Halo 控制台集中管理多个 DNS 服�
 
 | 功能 | 说明 |
 | --- | --- |
-| 多服务商 | 初版支持 Cloudflare 和华为云 DNS |
+| 多服务商 | 支持 Cloudflare、华为云 DNS、阿里云 DNS 和腾讯云 DNSPod |
 | 多账户 | 同一服务商可添加多个独立账户，切换账户与托管域名 |
 | 解析记录 | 查询、新增、编辑和删除 A、AAAA、CNAME、TXT、MX、非根域 NS |
 | Cloudflare 代理 | 支持 A/AAAA/CNAME 橙云代理及自动 TTL |
@@ -37,9 +37,15 @@ DNS 管理插件让超级管理员在 Halo 控制台集中管理多个 DNS 服�
 
 ![PC 端 DNS 管理](docs/console-preview.png)
 
+### 添加账户
+
+![华为云站点选择](docs/account-editor-preview.png)
+
 ### 添加解析
 
 ![PC 端添加 DNS 解析](docs/record-editor-preview.png)
+
+![深色模式](docs/record-editor-dark-preview.png)
 
 截图来自隔离 Halo 测试实例，域名与记录为模拟数据。
 
@@ -47,7 +53,7 @@ DNS 管理插件让超级管理员在 Halo 控制台集中管理多个 DNS 服�
 
 | 要求 | 说明 |
 | --- | --- |
-| Halo | 2.26.0 及以上；首次交付 JAR 已在 2.26.1 实例验证 |
+| Halo | 2.26.0 及以上；1.1.0 JAR 已在 2.26.1、2.28.0 实例验证 |
 | 管理权限 | 超级管理员 |
 | 网络 | Halo 服务端可访问所选 DNS 服务商的 HTTPS API |
 | 浏览器 | 支持 Halo 控制台的现代浏览器 |
@@ -67,9 +73,13 @@ DNS 管理插件让超级管理员在 Halo 控制台集中管理多个 DNS 服�
 | 服务商 | 凭据 | 权限 |
 | --- | --- | --- |
 | Cloudflare | API Token | Zone:Read、DNS:Edit；Zone Resources 仅选择需要管理的域名 |
-| 华为云 DNS | IAM Access Key / Secret Key、区域 ID（如 `cn-north-4`） | 专用 IAM 用户的 DNS 域名查询及记录集查询、创建、修改、删除权限 |
+| 华为云 DNS | IAM Access Key / Secret Key、中国站或国际站 | 专用 IAM 用户的 DNS 域名查询及记录集查询、创建、修改、删除权限 |
+| 阿里云 DNS | RAM AccessKey ID / AccessKey Secret | `alidns:DescribeDomains`、`DescribeDomainRecords`、`AddDomainRecord`、`UpdateDomainRecord`、`DeleteDomainRecord` |
+| 腾讯云 DNSPod | CAM SecretId / SecretKey | `dnspod:DescribeDomainList`、`DescribeRecordList`、`DescribeRecord`、`CreateRecord`、`ModifyRecord`、`DeleteRecord` |
 
-华为云权限参考：`dns:zone:list`、`dns:recordset:list`、`dns:recordset:get`、`dns:recordset:create`、`dns:recordset:update`、`dns:recordset:delete`，同时参考官方权限文档授权创建和删除操作所需依赖项。采用 SDK-HMAC-SHA256 认证规范，Halo 服务端时间须准确。中国站常规区域 API endpoint 为 `dns.<region>.myhuaweicloud.com`；其他独立站点、联邦及临时凭据不在初版范围。
+华为云权限参考：`dns:zone:list`、`dns:recordset:list`、`dns:recordset:get`、`dns:recordset:create`、`dns:recordset:update`、`dns:recordset:delete`，同时参考官方权限文档授权创建和删除操作所需依赖项。采用 SDK-HMAC-SHA256 认证规范，Halo 服务端时间须准确。公网域名是全局资源：中国站固定使用 `dns.cn-north-4.myhuaweicloud.com`，国际站固定使用 `dns.ap-southeast-3.myhuaweicloud.com`，选择账号所属站点即可，无需输入区域代码。旧版本中填写了其他区域的账户请编辑并重新选择站点；不会自动切换站点或跨站点发送密钥。其他独立站点、联邦及临时凭据暂不支持。
+
+阿里云使用固定 `alidns.aliyuncs.com`，腾讯云使用固定 `dnspod.tencentcloudapi.com`。请创建最小权限 RAM/CAM 用户并根据官方文档为每项操作授权；上述列表中省略的服务名前缀与首项相同。两个服务商均无需填写区域。
 
 编辑账户时密钥不回显，留空保留现有凭据。移除账户只删除 Halo 本地凭据，不删除云端域名和解析记录。
 
@@ -88,7 +98,7 @@ DNS 管理插件让超级管理员在 Halo 控制台集中管理多个 DNS 服�
 | MX | `10 mail.example.net` |
 | NS | `ns1.example.net`（仅非根域） |
 
-`@` 表示根域名；可输入相对主机名或当前域名下的完整域名。Cloudflare 每个条目对应一个记录值；华为云普通记录集可以每行填写多个值。华为云域名值按接口规范转换为 FQDN，TXT 值补充必要引号。Cloudflare 开启代理时 TTL 自动。
+`@` 表示根域名；可输入相对主机名或当前域名下的完整域名。Cloudflare、阿里云和腾讯云每个条目对应一个记录值；华为云普通记录集可以每行填写多个值。华为云域名值按接口规范转换为 FQDN，TXT 值补充必要引号。Cloudflare 开启代理时 TTL 自动。阿里云备注暂为只读（备注使用独立 API，避免多步写入产生部分成功）；腾讯云支持普通记录备注。TTL、MX 优先级等最终仍以各服务商及当前套餐限制为准。
 
 保存后直接向所选服务商提交变更，云端处理和 DNS 缓存可能需要时间。若网络异常，先刷新确认云端实际状态，不要盲目重复创建或删除。
 
@@ -97,10 +107,10 @@ DNS 管理插件让超级管理员在 Halo 控制台集中管理多个 DNS 服�
 - DNS 操作仅限 Halo 超级管理员。凭据保存在 Halo Secret 的 `data` 中，不返回前端、不写入 ConfigMap 或 URL；此访问受控存储不保证数据库级加密，仍需保护数据库与备份。
 - 后端只连接固定 HTTPS 服务商 API 主机，不跟随重定向。
 - 编辑与删除前重新读取云端记录并校验版本指纹。服务商本身没有统一原子 CAS，外部并发写入仍可能在检查与更新间发生。
-- 系统记录、根域 NS、SOA 及其他不支持编辑的类型只读，华为云高级线路、别名、健康检查关联、非 ACTIVE 状态也只读。
+- 系统记录、根域 NS、SOA 及其他不支持编辑的类型只读，华为云高级线路、别名、健康检查关联、非 ACTIVE 状态也只读；阿里云和腾讯云的非默认线路、暂停、权重/负载均衡等特殊记录不允许普通编辑。
 - 停用插件不会触发云端写操作；卸载前如不再使用凭据，建议先移除本地账户。
 
-初版不支持域名注册、创建或删除域名本身、私有 DNS、DNSSEC、动态 DNS、批量写入以及启停解析。云端分页最多遍历 5000 条资源，不静默截断。
+暂不支持域名注册、创建或删除域名本身、私有 DNS、DNSSEC、动态 DNS、批量写入以及启停解析。云端分页最多遍历 5000 条资源，不静默截断。
 
 ## 开发指南
 
@@ -129,9 +139,9 @@ macOS / Linux 安装 JDK 21 并确保 `JAVA_HOME` 指向该 JDK 后执行：
 ./gradlew clean build
 ```
 
-当前版本 **1.0.0**，产物为 `build/libs/halo-plugin-dns-manager-1.0.0.jar`，包含后端、插件清单与控制台 ESM 资源。Gradle build 执行 Java 测试及 UI 类型检查和构建。
+当前版本 **1.1.0**，产物为 `build/libs/halo-plugin-dns-manager-1.1.0.jar`，包含后端、插件清单与控制台 ESM 资源。Gradle build 执行 Java 测试、UI 回归测试、类型检查和构建。
 
-首次交付的本地 JAR 已完成隔离实例安装及功能验收，详见 [验证记录](docs/verification.md)。发布时请针对实际分发 JAR 重新核对文件大小、SHA-256 及运行结果，不能把本地 JAR 验收当作不同 CI 制品的实机验证。
+1.1.0 的本地 JAR 已在两个 Halo 版本完成隔离实例安装及功能验收，详见 [验证记录](docs/verification.md)。发布时请针对实际分发 JAR 重新核对文件大小、SHA-256 及运行结果，不能把本地 JAR 验收当作不同 CI 制品的实机验证。
 
 ### 工程结构
 
@@ -149,7 +159,7 @@ halo-plugin-dns-manager/
 ### 扩展 DNS 服务商
 
 1. 实现 `DnsProvider` 接口并声明 Spring `@Component`，与现有 `CloudflareProvider`、`HuaweiProvider` 并列。
-2. 在 `info()` 返回服务商 ID、名称、记录类型、认证字段描述以及多值和代理能力。
+2. 在 `info()` 返回服务商 ID、名称、记录类型、认证字段描述、可选区域/站点列表，以及多值、代理、备注编辑能力。
 3. 实现 `validate`、`zones`、`records`、`create`、`update`、`delete`；使用统一 `Models` 对象，处理签名、分页和记录集转换。
 4. 在 `DnsTransport` 中明确允许新供应商的固定 HTTPS 主机；不能任意指定凭据接收地址。ProviderRegistry 自动发现适配器。新增认证模型时同步扩展表单元数据。
 5. 添加模拟 API 的回归测试，避免使用真实云账户测试写入。
@@ -187,7 +197,7 @@ halo-plugin-dns-manager/
 
 ### 添加账户后没有域名或读取失败？
 
-先检查 API 凭据授权范围及是否正确，确认 Halo 服务端能连接服务商 API。华为云还需确认区域 ID 与系统时间。多项目、专有云环境所需额外项目级鉴权不在初版验证范围内。
+先检查 API 凭据授权范围及是否正确，确认 Halo 服务端能连接服务商 API。华为云还需确认账号所属站点（中国站或国际站）；签名服务商均需确保系统时间准确。多项目、专有云环境所需额外项目级鉴权尚未验证。
 
 ### 为什么不能修改某些解析？
 
@@ -210,3 +220,10 @@ halo-plugin-dns-manager/
 - [Cloudflare DNS API](https://developers.cloudflare.com/api/dns/records/)
 - [华为云 DNS API](https://support.huaweicloud.com/api-dns/zh-cn_topic_0132421999.html)
 - [华为云 API 签名规范](https://support.huaweicloud.com/intl/en-us/devg-apisign/api-sign-algorithm-001.html)
+
+- [华为云中国站公网域名列表 API](https://support.huaweicloud.com/api-dns/dns_api_62003.html)
+- [华为云国际站公网域名列表 API](https://support.huaweicloud.com/intl/en-us/api-dns/dns_api_62003.html)
+- [阿里云 DNS API](https://www.alibabacloud.com/help/zh/dns/api-alidns-2015-01-09-overview)
+- [阿里云 OpenAPI V3 签名](https://www.alibabacloud.com/help/en/sdk/product-overview/v3-request-structure-and-signature)
+- [腾讯云 DNSPod API](https://cloud.tencent.com/document/product/1427/56180)
+- [腾讯云 API 公共参数](https://cloud.tencent.com/document/api/1427/56188)

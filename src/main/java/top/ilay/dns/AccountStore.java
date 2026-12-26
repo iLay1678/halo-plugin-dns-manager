@@ -48,8 +48,12 @@ public class AccountStore {
         var p=registry.get(provider);
         String ak=empty(input.accessKey()) && old!=null ? old.accessKey():input.accessKey();
         String sk=empty(input.secretKey()) && old!=null ? old.secretKey():input.secretKey();
-        String region=empty(input.region())?"":input.region().strip();
-        if(provider.equals("cloudflare")) {ak="";region="";}
+        var info=p.info();
+        String region=empty(input.region())
+            ? (old!=null && !empty(old.region()) ? old.region() : info.regionDefault())
+            : input.region().strip();
+        if(info.accessKeyLabel().isEmpty()) ak="";
+        if(info.regionOptions().isEmpty()) region="";
         var a=new Account(id,name,provider,region,ak==null?"":ak.strip(),sk==null?"":sk.strip());
         p.validate(a);return a;
     }
