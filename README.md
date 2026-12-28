@@ -60,7 +60,10 @@ DNS 管理插件让超级管理员在 Halo 控制台集中管理多个 DNS 服�
 
 ## 安装
 
-构建 JAR 或从 [GitHub Releases](https://github.com/iLay1678/halo-plugin-dns-manager/releases) 下载对应版本的插件 JAR（Release 发布后可用），在 Halo「插件 → 安装 → 本地上传」安装并启用。使用超级管理员登录，刷新控制台后进入「系统 → DNS 管理」。
+- **应用市场（推荐）：** 在 Halo 控制台进入「插件 → 安装 → 应用市场」，搜索“DNS 管理”并安装，也可访问 [Halo 应用市场](https://www.halo.run/store/apps/app-pllg3dmq)。
+- **本地安装：** 从 [GitHub Releases](https://github.com/iLay1678/halo-plugin-dns-manager/releases) 下载对应版本的插件 JAR，或自行构建，在 Halo「插件 → 安装 → 本地上传」安装。
+
+启用插件后，使用超级管理员登录，刷新控制台并进入「系统 → DNS 管理」。
 
 ## 使用指南
 
@@ -171,7 +174,7 @@ halo-plugin-dns-manager/
 - CI：`plugin-ci.yaml@v4`，main 推送、针对 main 的 Pull Request 时运行构建测试。
 - CD：`plugin-cd.yaml@v5`，GitHub Release 发布后，根据 tag 版本重新构建并上传 JAR 附件（另执行测试）。
 
-应用市场 ID 为 `app-pllg3dmq`，自动发布使用仓库 Secret `HALO_PAT`（版本管理及同步 GitHub README 权限）。首次上架审核通过后，后续 GitHub Release 将自动同步版本制品和 README 至应用市场。首次审核尚未通过时，请在应用市场更新 README 并完成首次审核，不要重复发布初始版本。
+应用市场 ID 为 `app-pllg3dmq`，自动发布使用仓库 Secret `HALO_PAT`（版本管理及同步 GitHub README 权限）。发布 GitHub Release 后，官方 CD 工作流自动构建并上传制品，同时将对应版本和 README 同步至 Halo 应用市场。
 
 ## 管理 API
 
@@ -214,6 +217,7 @@ halo-plugin-dns-manager/
 ## 相关链接
 
 - [源码仓库](https://github.com/iLay1678/halo-plugin-dns-manager)
+- [Halo 应用市场](https://www.halo.run/store/apps/app-pllg3dmq)
 - [Halo 官网](https://www.halo.run)
 - [Halo 插件开发文档](https://docs.halo.run/developer-guide/plugin/index)
 - [插件 manifest 说明](https://docs.halo.run/developer-guide/plugin/basics/manifest)
