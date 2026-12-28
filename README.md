@@ -171,7 +171,7 @@ halo-plugin-dns-manager/
 - CI：`plugin-ci.yaml@v4`，main 推送、针对 main 的 Pull Request 时运行构建测试。
 - CD：`plugin-cd.yaml@v5`，GitHub Release 发布后，根据 tag 版本重新构建并上传 JAR 附件（另执行测试）。
 
-应用市场 ID 为 `app-pllg3dmq`，自动发布使用仓库 Secret `HALO_PAT`（版本管理及同步 GitHub README 权限）。首次上架审核通过后，后续 GitHub Release 将自动同步版本制品和 README 至应用市场。README 亦可由 `Halo README Sync` 工作流单独同步，无需发布版本或重新上传 JAR。首次审核尚未通过时，请先同步 README 并完成首次审核，不要重复发布初始版本。
+应用市场 ID 为 `app-pllg3dmq`，自动发布使用仓库 Secret `HALO_PAT`（版本管理及同步 GitHub README 权限）。首次上架审核通过后，后续 GitHub Release 将自动同步版本制品和 README 至应用市场。首次审核尚未通过时，请在应用市场更新 README 并完成首次审核，不要重复发布初始版本。
 
 ## 管理 API
 
