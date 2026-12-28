@@ -3,6 +3,8 @@ apiVersion: plugin.halo.run/v1alpha1
 kind: Plugin
 metadata:
   name: halo-plugin-dns-manager
+  annotations:
+    "store.halo.run/app-id": "app-pllg3dmq"
 spec:
   enabled: true
   requires: ">=2.28.0"

@@ -139,9 +139,9 @@ macOS / Linux 安装 JDK 21 并确保 `JAVA_HOME` 指向该 JDK 后执行：
 ./gradlew clean build
 ```
 
-当前版本 **1.0.0**，产物为 `build/libs/halo-plugin-dns-manager-1.0.0.jar`，包含后端、插件清单与控制台 ESM 资源。Gradle build 执行 Java 测试、UI 回归测试、类型检查和构建。
+首个正式版本 **1.0.0**，对应产物为 `build/libs/halo-plugin-dns-manager-1.0.0.jar`，包含后端、插件清单与控制台 ESM 资源。Gradle build 执行 Java 测试、UI 回归测试、类型检查和构建。
 
-1.0.0 对齐 Halo 2.28.0 后端及控制台依赖，使用 ESM 与宿主 design tokens，样式放入独立插件层。详见 [验证记录](docs/verification.md)。发布时请针对实际分发 JAR 重新核对文件大小、SHA-256 及运行结果，不能把本地 JAR 验收当作不同 CI 制品的实机验证。
+1.0.0 对齐 Halo 2.28.0 后端及控制台依赖，使用 ESM 与宿主 design tokens，样式放入独立插件层。正式发布的 `halo-plugin-dns-manager-1.0.0.jar` 已在 Halo 2.28.0 完成实际安装、启用与运行验证，29 项 Java 回归、6 项 UI 回归及 ESM/CSS 审计通过。云端 DNS 请求使用模拟接口，未修改真实云账户。参见 [发布说明和正式制品](https://github.com/iLay1678/halo-plugin-dns-manager/releases/tag/v1.0.0) 及 [本地验证记录](docs/verification.md)。Halo 2.26.x、2.27.x 不在兼容范围。
 
 ### 工程结构
 
@@ -171,7 +171,7 @@ halo-plugin-dns-manager/
 - CI：`plugin-ci.yaml@v4`，main 推送、针对 main 的 Pull Request 时运行构建测试。
 - CD：`plugin-cd.yaml@v5`，GitHub Release 发布后，根据 tag 版本重新构建并上传 JAR 附件（另执行测试）。
 
-目前仓库尚未配置 DNS 管理对应的 Halo 应用市场应用 ID，CD 明确跳过 App Store 发布。取得本插件专属 App ID、配置仓库 Secret `HALO_PAT` 并确认发布范围后，可按官方工作流启用应用市场发布；不要填写其他插件的 App ID。README 自动同步仅适用于应用市场可访问的公开 GitHub 仓库。
+应用市场 ID 为 `app-pllg3dmq`，自动发布使用仓库 Secret `HALO_PAT`（版本管理及同步 GitHub README 权限）。首次上架审核通过后，后续 GitHub Release 将自动同步版本制品和 README 至应用市场。README 亦可由 `Halo README Sync` 工作流单独同步，无需发布版本或重新上传 JAR。首次审核尚未通过时，请先同步 README 并完成首次审核，不要重复发布初始版本。
 
 ## 管理 API
 

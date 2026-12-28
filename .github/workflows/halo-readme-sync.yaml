@@ -1,0 +1,42 @@
+name: Halo README Sync
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - README.md
+      - .github/workflows/halo-readme-sync.yaml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: halo-dns-manager-readme
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync GitHub README to Halo App Store
+        env:
+          HALO_PAT: ${{ secrets.HALO_PAT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${HALO_PAT:-}" ]; then
+            echo "::error::HALO_PAT is not configured."
+            exit 1
+          fi
+          status="$(curl --silent --show-error --max-time 60 \
+            --request POST \
+            --header "Authorization: Bearer ${HALO_PAT}" \
+            --output /dev/null --write-out '%{http_code}' \
+            'https://www.halo.run/apis/uc.api.developer.store.halo.run/v1alpha1/applications/app-pllg3dmq/sync-readme-from-github')"
+          case "$status" in
+            2[0-9][0-9]) echo "README sync accepted (HTTP $status)." ;;
+            *) echo "::error::Halo README sync failed (HTTP $status). Check application state, repository association and token permission."; exit 1 ;;
+          esac
